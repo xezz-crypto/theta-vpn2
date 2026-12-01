@@ -71,6 +71,7 @@ async def profile(request: Request):
         "username": tg_user.get("username"),
         "plans": plans,
         "platega": config.platega_enabled,
+        "stars_shop": config.stars_shop_url,
         "support": config.support_username,
         "trial": {"days": config.trial_days, "used": await db.trial_used(telegram_id)},
         "referral": {

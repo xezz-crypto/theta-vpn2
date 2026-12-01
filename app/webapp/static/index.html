@@ -91,7 +91,7 @@ function planRow(p) {
   return `
     <div class="plan">
       <div><b>${esc(p.title)}</b><br><span class="dim">${p.stars} ⭐ или ${p.price_rub} ₽</span></div>
-      <button class="mini-btn" onclick="payCard('${esc(p.id)}')">💳 ${p.price_rub} ₽</button>
+      <button class="mini-btn" onclick="buyStars(${p.stars})">⭐ ${p.stars}</button>
     </div>`;
 }
 
@@ -123,7 +123,7 @@ function render(d) {
     <div class="card">
       <b>🚀 Тарифы</b>
       ${d.plans.map(planRow).join('')}
-      <p class="buy" style="margin-top:10px">Оплата звёздами ⭐ — в боте (кнопка «Купить VPN»)</p>
+      <p class="buy" style="margin-top:10px">Нажми на тариф — откроется бот продажи звёзд с готовой суммой.<br>Купи звёзды и оплати подписку в боте.</p>
     </div>
     <div class="card">
       <b>🤝 Партнёрка</b>
@@ -142,19 +142,12 @@ function fmtMoney(v) {
   return n % 1 ? n.toFixed(2) : String(n);
 }
 
-async function payCard(planId) {
-  try {
-    const r = await fetch('/api/pay/card', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Init-Data': tg.initData },
-      body: JSON.stringify({ plan_id: planId }),
-    });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
-    if (tg.openLink) { tg.openLink(d.redirect); } else { window.open(d.redirect, '_blank'); }
-  } catch (e) {
-    tg.showAlert('Не удалось создать платёж. Попробуй ещё раз или оплати в боте.');
-  }
+function buyStars(amount) {
+  const base = window._d && window._d.stars_shop;
+  if (!base) { tg.showAlert('Бот для покупки звёзд не настроен'); return; }
+  const link = base.replace(/\/$/, '') + '?start=' + amount;
+  if (tg.openTelegramLink) { tg.openTelegramLink(link); }
+  else { window.open(link, '_blank'); }
 }
 
 async function startTrial() {
