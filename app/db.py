@@ -1,0 +1,114 @@
+import aiosqlite
+from datetime import datetime, timedelta, timezone
+
+from app.config import config
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    telegram_id INTEGER PRIMARY KEY,
+    username TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    telegram_id INTEGER NOT NULL UNIQUE,
+    plan_id TEXT,
+    expires_at TEXT,
+    status TEXT NOT NULL DEFAULT 'inactive',
+    config TEXT,
+    FOREIGN KEY (telegram_id) REFERENCES users (telegram_id)
+);
+
+CREATE TABLE IF NOT EXISTS payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    telegram_id INTEGER NOT NULL,
+    plan_id TEXT NOT NULL,
+    stars INTEGER NOT NULL,
+    charge_id TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (telegram_id) REFERENCES users (telegram_id)
+);
+"""
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def fmt(dt: datetime) -> str:
+    return dt.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def parse(value: str) -> datetime:
+    return datetime.strptime(value, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+
+
+async def init_db() -> None:
+    async with aiosqlite.connect(config.db_path) as db:
+        await db.executescript(SCHEMA)
+        await db.commit()
+
+
+async def upsert_user(telegram_id: int, username: str | None) -> None:
+    async with aiosqlite.connect(config.db_path) as db:
+        await db.execute(
+            """
+            INSERT INTO users (telegram_id, username, created_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(telegram_id) DO UPDATE SET username = excluded.username
+            """,
+            (telegram_id, username, fmt(now())),
+        )
+        await db.commit()
+
+
+async def record_payment(telegram_id: int, plan_id: str, stars: int, charge_id: str) -> None:
+    async with aiosqlite.connect(config.db_path) as db:
+        await db.execute(
+            "INSERT INTO payments (telegram_id, plan_id, stars, charge_id, created_at) VALUES (?, ?, ?, ?, ?)",
+            (telegram_id, plan_id, stars, charge_id, fmt(now())),
+        )
+        await db.commit()
+
+
+async def activate_subscription(telegram_id: int, plan_id: str, days: int, config_value: str) -> str:
+    async with aiosqlite.connect(config.db_path) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute("SELECT * FROM subscriptions WHERE telegram_id = ?", (telegram_id,))
+        row = await cur.fetchone()
+        base = now()
+        if row and row["status"] == "active" and row["expires_at"]:
+            expires = parse(row["expires_at"])
+            if expires > base:
+                base = expires
+        expires_at = fmt(base + timedelta(days=days))
+        await db.execute(
+            """
+            INSERT INTO subscriptions (telegram_id, plan_id, expires_at, status, config)
+            VALUES (?, ?, ?, 'active', ?)
+            ON CONFLICT(telegram_id) DO UPDATE SET
+                plan_id = excluded.plan_id,
+                expires_at = excluded.expires_at,
+                status = 'active',
+                config = excluded.config
+            """,
+            (telegram_id, plan_id, expires_at, config_value),
+        )
+        await db.commit()
+    return expires_at
+
+
+async def get_subscription(telegram_id: int) -> dict | None:
+    async with aiosqlite.connect(config.db_path) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute("SELECT * FROM subscriptions WHERE telegram_id = ?", (telegram_id,))
+        row = await cur.fetchone()
+        if not row:
+            return None
+        sub = dict(row)
+        if sub["expires_at"]:
+            sub["expired"] = parse(sub["expires_at"]) <= now()
+        else:
+            sub["expired"] = True
+        return sub

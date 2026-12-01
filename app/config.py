@@ -1,0 +1,58 @@
+import os
+import json
+from dataclasses import dataclass, field
+
+
+def _admins() -> list[int]:
+    raw = os.getenv("ADMIN_IDS", "")
+    return [int(x) for x in raw.replace(" ", "").split(",") if x]
+
+
+def _plans() -> dict:
+    default = {
+        "1m": {"title": "1 месяц", "days": 30, "stars": 150},
+        "3m": {"title": "3 месяца", "days": 90, "stars": 350},
+        "12m": {"title": "12 месяцев", "days": 365, "stars": 990},
+    }
+    raw = os.getenv("PLANS", "")
+    if not raw:
+        return default
+    return json.loads(raw)
+
+
+@dataclass
+class Config:
+    bot_token: str = os.getenv("BOT_TOKEN", "")
+    admin_ids: list[int] = field(default_factory=_admins)
+    db_path: str = os.getenv("DB_PATH", "theta.db")
+
+    webapp_url: str = os.getenv("WEBAPP_URL", "")
+    webapp_port: int = int(os.getenv("WEBAPP_PORT", "8080"))
+    webapp_secret: str = os.getenv("WEBAPP_SECRET", "")
+
+    vpn_provider: str = os.getenv("VPN_PROVIDER", "manual")
+
+    manual_config_url: str = os.getenv("MANUAL_CONFIG_URL", "")
+
+    marzban_url: str = os.getenv("MARZBAN_URL", "")
+    marzban_username: str = os.getenv("MARZBAN_USERNAME", "")
+    marzban_password: str = os.getenv("MARZBAN_PASSWORD", "")
+
+    outline_api_url: str = os.getenv("OUTLINE_API_URL", "")
+
+    plans: dict = field(default_factory=_plans)
+
+    def validate(self) -> None:
+        if not self.bot_token:
+            raise RuntimeError("BOT_TOKEN is required")
+        if self.vpn_provider not in ("manual", "marzban", "outline"):
+            raise RuntimeError("VPN_PROVIDER must be one of: manual, marzban, outline")
+        if self.vpn_provider == "manual" and not self.manual_config_url:
+            raise RuntimeError("MANUAL_CONFIG_URL is required for VPN_PROVIDER=manual")
+        if self.vpn_provider == "marzban" and not (self.marzban_url and self.marzban_username and self.marzban_password):
+            raise RuntimeError("MARZBAN_URL / MARZBAN_USERNAME / MARZBAN_PASSWORD are required for VPN_PROVIDER=marzban")
+        if self.vpn_provider == "outline" and not self.outline_api_url:
+            raise RuntimeError("OUTLINE_API_URL is required for VPN_PROVIDER=outline")
+
+
+config = Config()
