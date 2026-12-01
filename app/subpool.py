@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import random
@@ -9,17 +10,23 @@ import httpx
 
 from app.config import config
 
-CDN = "https://cdn.jsdelivr.net/gh/igareck/vpn-configs-for-russia@main"
-BLACK_LIST = f"{CDN}/BLACK_VLESS_RUS_mobile.txt"
-WHITE_LIST = f"{CDN}/Vless-Reality-White-Lists-Rus-Mobile.txt"
+IGARECK = "https://cdn.jsdelivr.net/gh/igareck/vpn-configs-for-russia@main"
+BLACK_LIST = f"{IGARECK}/BLACK_VLESS_RUS_mobile.txt"
+WHITE_LIST = f"{IGARECK}/Vless-Reality-White-Lists-Rus-Mobile.txt"
+
+NIKITA_MIRRORS = [
+    f"https://github.com/nikita29a/FreeProxyList/raw/refs/heads/main/mirror/{i}.txt"
+    for i in (1, 2, 3)
+]
 
 CONFIG_PREFIXES = ("vless://", "vmess://", "trojan://", "ss://")
 
 _servers_per_country = 2
 _white_count = 4
+_fresh_count = 4
 _CACHE_TTL = 600
 
-_cache: dict = {"ts": 0.0, "black": {}, "white": []}
+_cache: dict = {"ts": 0.0, "black": {}, "white": [], "fresh": []}
 
 
 def sub_token(telegram_id: int) -> str:
@@ -38,14 +45,11 @@ def _country_of(line: str) -> str:
     return m.group(0).strip()
 
 
-async def _load() -> tuple[dict, list]:
-    now = time.time()
-    if _cache["black"] or _cache["white"]:
-        if now - _cache["ts"] < _CACHE_TTL:
-            return _cache["black"], _cache["white"]
+async def _download() -> tuple[dict, list, list]:
     black: dict = {}
     white: list = []
-    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+    fresh: list = []
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
         for url, bucket in ((BLACK_LIST, "black"), (WHITE_LIST, "white")):
             try:
                 resp = await client.get(url)
@@ -60,14 +64,52 @@ async def _load() -> tuple[dict, list]:
                         black.setdefault(_country_of(line), []).append(line)
             except Exception:
                 continue
-    if black or white:
-        _cache.update(ts=now, black=black, white=white)
-        return black, white
-    return _cache["black"], _cache["white"]
+        for url in NIKITA_MIRRORS:
+            try:
+                resp = await client.get(url)
+                resp.raise_for_status()
+                for line in resp.text.splitlines():
+                    line = line.strip()
+                    if line.startswith("vless://"):
+                        fresh.append(line)
+                break
+            except Exception:
+                continue
+    return black, white, fresh
+
+
+async def refresh() -> bool:
+    black, white, fresh = await _download()
+    if black or white or fresh:
+        _cache.update(ts=time.time(), black=black, white=white, fresh=fresh)
+        return True
+    return False
+
+
+async def refresher() -> None:
+    interval = max(1, config.refresh_hours) * 3600
+    while True:
+        try:
+            await refresh()
+        except Exception:
+            pass
+        await asyncio.sleep(interval)
+
+
+async def _load() -> tuple[dict, list, list]:
+    now = time.time()
+    if _cache["black"] or _cache["white"] or _cache["fresh"]:
+        if now - _cache["ts"] < _CACHE_TTL:
+            return _cache["black"], _cache["white"], _cache["fresh"]
+    black, white, fresh = await _download()
+    if black or white or fresh:
+        _cache.update(ts=now, black=black, white=white, fresh=fresh)
+        return black, white, fresh
+    return _cache["black"], _cache["white"], _cache["fresh"]
 
 
 async def pick() -> list[str]:
-    black, white = await _load()
+    black, white, fresh = await _load()
     picked: list[str] = []
     countries = [c for c in black if len(black[c]) >= _servers_per_country]
     if len(countries) >= 2:
@@ -80,4 +122,6 @@ async def pick() -> list[str]:
             picked.extend(random.sample(all_black, min(4, len(all_black))))
     if white:
         picked.extend(random.sample(white, min(_white_count, len(white))))
+    if fresh:
+        picked.extend(random.sample(fresh, min(_fresh_count, len(fresh))))
     return picked

@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 import hashlib
 import json
@@ -20,7 +21,9 @@ from app.config import config
 async def lifespan(app: FastAPI):
     await db.init_db()
     vpn.setup_provider()
+    refresher_task = asyncio.create_task(subpool.refresher())
     yield
+    refresher_task.cancel()
 
 
 app = FastAPI(title="Theta VPN WebApp", lifespan=lifespan)
