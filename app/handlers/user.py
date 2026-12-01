@@ -157,13 +157,41 @@ async def on_menu(cb: CallbackQuery) -> None:
             text, reply_markup=await main_kb(cb.from_user.id), disable_web_page_preview=True
         )
     elif action == "free":
-        lines = ["\U0001f195 <b>\u0411\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0435 \u0441\u0435\u0440\u0432\u0435\u0440\u0430</b>\n",
-                 "\u0421\u043a\u043e\u043f\u0438\u0440\u0443\u0439 \u043a\u043e\u043d\u0444\u0438\u0433 \u0438 \u0434\u043e\u0431\u0430\u0432\u044c \u0432 Happ \u0438\u043b\u0438 INCY:\n"]
+        has_links = any(
+            str(srv.get("config", "")).startswith(("http://", "https://"))
+            for srv in config.free_servers
+        )
+        lines = ["\U0001f195 <b>\u0411\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0435 \u0441\u0435\u0440\u0432\u0435\u0440\u0430</b>\n"]
+        if has_links:
+            lines.append(
+                "\u042d\u0442\u043e \u0441\u0441\u044b\u043b\u043a\u0438-\u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438 \u2014 \u0432\u043d\u0443\u0442\u0440\u0438 "
+                "\u0441\u043e\u0442\u043d\u0438 \u0441\u0435\u0440\u0432\u0435\u0440\u043e\u0432.\n\u041d\u0430\u0436\u043c\u0438 \u043a\u043d\u043e\u043f\u043a\u0443 \u2192 "
+                "\u0441\u043a\u043e\u043f\u0438\u0440\u0443\u0439 \u0441\u0441\u044b\u043b\u043a\u0443 \u2192 \u0432 Happ/INCY: "
+                "\u00ab+ \u00bb \u2192 \u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0443 \u2192 \u0432\u0441\u0442\u0430\u0432\u044c.\n"
+                "\u041a\u043b\u0438\u0435\u043d\u0442 \u0441\u0430\u043c \u043e\u0431\u043d\u043e\u0432\u0438\u0442 \u0441\u0435\u0440\u0432\u0435\u0440\u0430.\n"
+            )
+        else:
+            lines.append("\u0421\u043a\u043e\u043f\u0438\u0440\u0443\u0439 \u043a\u043e\u043d\u0444\u0438\u0433 \u0438 \u0434\u043e\u0431\u0430\u0432\u044c \u0432 Happ \u0438\u043b\u0438 INCY:\n")
         for srv in config.free_servers:
             title = srv.get("title", "Server")
-            cfg = srv.get("config", "")
-            lines.append(f"\u2014 <b>{title}</b>:\n<code>{cfg}</code>\n")
-        await cb.message.edit_text("\n".join(lines), reply_markup=await main_kb(cb.from_user.id))
+            cfg = str(srv.get("config", ""))
+            if cfg.startswith(("http://", "https://")):
+                lines.append(f"\u2014 <b>{title}</b>")
+            else:
+                lines.append(f"\u2014 <b>{title}</b>:\n<code>{cfg}</code>")
+        kb_rows = []
+        for srv in config.free_servers:
+            title = srv.get("title", "Server")
+            cfg = str(srv.get("config", ""))
+            if cfg.startswith(("http://", "https://")):
+                kb_rows.append(
+                    [InlineKeyboardButton(text=f"\U0001f310 {title}", url=cfg)]
+                )
+        kb_rows.append([InlineKeyboardButton(text="\u2b05\ufe0f \u041d\u0430\u0437\u0430\u0434", callback_data="menu:main")])
+        await cb.message.edit_text(
+            "\n".join(lines),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_rows),
+        )
     elif action == "ref":
         me = await cb.bot.me()
         link = ref_link(me.username, cb.from_user.id)
