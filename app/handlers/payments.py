@@ -24,6 +24,8 @@ def method_kb(plan_id: str) -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton(text=f"\u2b50 Telegram Stars \u2014 {plan['stars']} \u2b50", callback_data=f"pay:stars:{plan_id}")]]
     if rub:
         rows.append([InlineKeyboardButton(text=f"\U0001f4b3 \u041a\u0430\u0440\u0442\u0430 \u2014 {rub} \u20bd", callback_data=f"pay:card:{plan_id}")])
+    if config.stars_shop_url:
+        rows.append([InlineKeyboardButton(text="\u2b50 \u041d\u0435\u0442 \u0437\u0432\u0451\u0437\u0434? \u041a\u0443\u043f\u0438\u0442\u044c \u0437\u0434\u0435\u0441\u044c", url=config.stars_shop_url)])
     rows.append([InlineKeyboardButton(text="\u2b05\ufe0f \u041d\u0430\u0437\u0430\u0434", callback_data="menu:buy")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -48,10 +50,16 @@ async def on_buy(cb: CallbackQuery) -> None:
         await cb.answer("\u0422\u0430\u0440\u0438\u0444 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d", show_alert=True)
         return
     if config.platega_enabled:
-        await cb.message.edit_text(
-            f"\U0001f4b3 <b>{plan['title']}</b>\n\n\u0412\u044b\u0431\u0435\u0440\u0438 \u0441\u043f\u043e\u0441\u043e\u0431 \u043e\u043f\u043b\u0430\u0442\u044b:",
-            reply_markup=method_kb(plan_id),
+        text = (
+            f"\U0001f4b3 <b>{plan['title']}</b>\n\n\u0412\u044b\u0431\u0435\u0440\u0438 \u0441\u043f\u043e\u0441\u043e\u0431 \u043e\u043f\u043b\u0430\u0442\u044b:"
         )
+        if config.stars_shop_url:
+            text += (
+                "\n\n\U0001f4ad \u041d\u0435\u0442 \u0437\u0432\u0451\u0437\u0434 \u043d\u0430 \u043e\u043f\u043b\u0430\u0442\u0443? \u041d\u0435 \u0431\u0435\u0434\u0430! "
+                "\u0423 \u043d\u0430\u0441 \u0435\u0441\u0442\u044c \u0441\u0432\u043e\u0439 \u0431\u043e\u0442 \u0434\u043b\u044f \u043f\u0440\u043e\u0434\u0430\u0436\u0438 \u0437\u0432\u0451\u0437\u0434 \u2014 "
+                f"\u0437\u0430\u0445\u043e\u0434\u0438 \u0441\u043a\u043e\u0440\u0435\u0435: @{config.stars_shop_url.split('/')[-1]}"
+            )
+        await cb.message.edit_text(text, reply_markup=method_kb(plan_id))
     else:
         await send_invoice(cb.message, plan_id)
     await cb.answer()

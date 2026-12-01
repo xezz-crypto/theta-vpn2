@@ -63,7 +63,8 @@ def parse(value: str) -> datetime:
 
 async def init_db() -> None:
     _ensure_dir()
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
+        await db.execute("PRAGMA journal_mode=WAL")
         await db.executescript(SCHEMA)
         for stmt in (
             "ALTER TABLE users ADD COLUMN trial_used INTEGER NOT NULL DEFAULT 0",
@@ -78,7 +79,7 @@ async def init_db() -> None:
 
 
 async def upsert_user(telegram_id: int, username: str | None) -> None:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         await db.execute(
             """
             INSERT INTO users (telegram_id, username, created_at)
@@ -91,7 +92,7 @@ async def upsert_user(telegram_id: int, username: str | None) -> None:
 
 
 async def record_payment(telegram_id: int, plan_id: str, stars: int, charge_id: str) -> None:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         await db.execute(
             "INSERT INTO payments (telegram_id, plan_id, stars, charge_id, created_at) VALUES (?, ?, ?, ?, ?)",
             (telegram_id, plan_id, stars, charge_id, fmt(now())),
@@ -100,7 +101,7 @@ async def record_payment(telegram_id: int, plan_id: str, stars: int, charge_id: 
 
 
 async def activate_subscription(telegram_id: int, plan_id: str, days: int, config_value: str) -> str:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         db.row_factory = aiosqlite.Row
         cur = await db.execute("SELECT * FROM subscriptions WHERE telegram_id = ?", (telegram_id,))
         row = await cur.fetchone()
@@ -127,7 +128,7 @@ async def activate_subscription(telegram_id: int, plan_id: str, days: int, confi
 
 
 async def update_subscription_config(telegram_id: int, config_value: str) -> None:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         await db.execute(
             "UPDATE subscriptions SET config = ? WHERE telegram_id = ?",
             (config_value, telegram_id),
@@ -136,20 +137,20 @@ async def update_subscription_config(telegram_id: int, config_value: str) -> Non
 
 
 async def trial_used(telegram_id: int) -> bool:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         cur = await db.execute("SELECT trial_used FROM users WHERE telegram_id = ?", (telegram_id,))
         row = await cur.fetchone()
         return bool(row and row[0])
 
 
 async def mark_trial_used(telegram_id: int) -> None:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         await db.execute("UPDATE users SET trial_used = 1 WHERE telegram_id = ?", (telegram_id,))
         await db.commit()
 
 
 async def create_pending_payment(transaction_id: str, telegram_id: int, plan_id: str, amount: float) -> None:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         await db.execute(
             "INSERT OR IGNORE INTO pending_payments (transaction_id, telegram_id, plan_id, amount, status, created_at) VALUES (?, ?, ?, ?, 'PENDING', ?)",
             (transaction_id, telegram_id, plan_id, amount, fmt(now())),
@@ -158,7 +159,7 @@ async def create_pending_payment(transaction_id: str, telegram_id: int, plan_id:
 
 
 async def get_pending_payment(transaction_id: str) -> dict | None:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         db.row_factory = aiosqlite.Row
         cur = await db.execute("SELECT * FROM pending_payments WHERE transaction_id = ?", (transaction_id,))
         row = await cur.fetchone()
@@ -166,7 +167,7 @@ async def get_pending_payment(transaction_id: str) -> dict | None:
 
 
 async def set_pending_status(transaction_id: str, status: str) -> bool:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         cur = await db.execute(
             "UPDATE pending_payments SET status = ? WHERE transaction_id = ? AND status != ?",
             (status, transaction_id, status),
@@ -176,7 +177,7 @@ async def set_pending_status(transaction_id: str, status: str) -> bool:
 
 
 async def set_referrer(telegram_id: int, referrer_id: int) -> bool:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         cur = await db.execute(
             "UPDATE users SET referrer_id = ? WHERE telegram_id = ? AND referrer_id IS NULL",
             (referrer_id, telegram_id),
@@ -186,7 +187,7 @@ async def set_referrer(telegram_id: int, referrer_id: int) -> bool:
 
 
 async def add_bonus(telegram_id: int, amount: float) -> float:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         await db.execute(
             "UPDATE users SET bonus_balance = bonus_balance + ? WHERE telegram_id = ?",
             (amount, telegram_id),
@@ -198,7 +199,7 @@ async def add_bonus(telegram_id: int, amount: float) -> float:
 
 
 async def list_referrals(telegram_id: int) -> list[dict]:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         db.row_factory = aiosqlite.Row
         cur = await db.execute(
             """
@@ -215,7 +216,7 @@ async def list_referrals(telegram_id: int) -> list[dict]:
 
 
 async def get_user(telegram_id: int) -> dict | None:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         db.row_factory = aiosqlite.Row
         cur = await db.execute("SELECT * FROM users WHERE telegram_id = ?", (telegram_id,))
         row = await cur.fetchone()
@@ -223,7 +224,7 @@ async def get_user(telegram_id: int) -> dict | None:
 
 
 async def get_subscription(telegram_id: int) -> dict | None:
-    async with aiosqlite.connect(config.db_path) as db:
+    async with aiosqlite.connect(config.db_path, timeout=30) as db:
         db.row_factory = aiosqlite.Row
         cur = await db.execute("SELECT * FROM subscriptions WHERE telegram_id = ?", (telegram_id,))
         row = await cur.fetchone()

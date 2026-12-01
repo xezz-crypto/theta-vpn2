@@ -52,6 +52,7 @@ class Config:
 
     ref_days: int = int(os.getenv("REF_DAYS", "7"))
     ref_bonus_percent: int = int(os.getenv("REF_BONUS_PERCENT", "40"))
+    stars_shop_url: str = os.getenv("STARS_SHOP_URL", "https://t.me/ShoppingStarsTg_bot")
     free_servers: list = field(default_factory=_free_servers)
 
     platega_merchant_id: str = os.getenv("PLATEGA_MERCHANT_ID", "")
