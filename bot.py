@@ -4,7 +4,7 @@ import logging
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.types import BotCommand, BotCommandScopeDefault
+from aiogram.types import BotCommand, BotCommandScopeDefault, MenuButtonWebApp, WebAppInfo
 
 from app import db
 from app import vpn
@@ -23,6 +23,13 @@ async def on_startup(bot: Bot) -> None:
         ],
         scope=BotCommandScopeDefault(),
     )
+    if config.webapp_url:
+        await bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(
+                text="⚡ Theta VPN",
+                web_app=WebAppInfo(url=config.webapp_url),
+            )
+        )
     logger.info("Theta VPN bot started")
 
 

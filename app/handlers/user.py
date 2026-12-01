@@ -21,8 +21,11 @@ def ref_link(bot_username: str, telegram_id: int) -> str:
 
 async def main_kb(telegram_id: int | None = None) -> InlineKeyboardMarkup:
     rows = [
-        [InlineKeyboardButton(text="\U0001f680 \u041a\u0443\u043f\u0438\u0442\u044c VPN", callback_data="menu:buy")],
-        [InlineKeyboardButton(text="\u26a1 \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c VPN", callback_data="menu:connect")],
+        [InlineKeyboardButton(text="\u2705 \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c VPN", callback_data="menu:connect")],
+        [
+            InlineKeyboardButton(text="\U0001f680 \u041a\u0443\u043f\u0438\u0442\u044c VPN", callback_data="menu:buy"),
+            InlineKeyboardButton(text="\U0001f91d \u041f\u0430\u0440\u0442\u043d\u0451\u0440\u043a\u0430", callback_data="menu:ref"),
+        ],
     ]
     if config.trial_days > 0 and telegram_id and not await db.trial_used(telegram_id):
         rows.append(
@@ -30,20 +33,6 @@ async def main_kb(telegram_id: int | None = None) -> InlineKeyboardMarkup:
                 InlineKeyboardButton(
                     text=f"\U0001f381 \u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u2014 {config.trial_days} \u0434\u043d. \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u043e",
                     callback_data="trial",
-                )
-            ]
-        )
-    rows.append(
-        [
-            InlineKeyboardButton(text="\U0001f91d \u041f\u0430\u0440\u0442\u043d\u0451\u0440\u043a\u0430", callback_data="menu:ref"),
-        ]
-    )
-    if config.webapp_url:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text="\U0001f4f1 \u041c\u0438\u043d\u0438-\u0430\u043f\u043f",
-                    web_app=WebAppInfo(url=config.webapp_url),
                 )
             ]
         )

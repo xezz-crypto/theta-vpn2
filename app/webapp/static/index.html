@@ -6,38 +6,62 @@
 <title>Theta VPN</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  :root { --bg:#0e1116; --card:#171c24; --line:#232a35; --accent:#7c6cff; --text:#e8ebf2; --dim:#8b94a7; }
+  :root {
+    --bg:#0b0e14; --card:#141a24; --card2:#1a212e; --line:#253040;
+    --accent:#7c6cff; --accent2:#4ea8ff;
+    --green:#2ecc71; --green-bg:rgba(46,204,113,.14);
+    --text:#eef1f7; --dim:#8b94a7;
+  }
   * { box-sizing:border-box; margin:0; padding:0; font-family:-apple-system,"Segoe UI",Roboto,sans-serif; }
-  body { background:var(--bg); color:var(--text); padding:16px; }
-  .logo { display:flex; align-items:center; gap:10px; margin-bottom:20px; }
-  .logo .bolt { width:40px; height:40px; border-radius:12px; background:linear-gradient(135deg,#7c6cff,#4ea8ff); display:flex; align-items:center; justify-content:center; font-size:22px; }
-  h1 { font-size:20px; } .logo small { color:var(--dim); display:block; font-weight:400; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px; }
-  .status { display:inline-block; padding:4px 12px; border-radius:999px; font-size:13px; font-weight:600; }
-  .ok { background:rgba(46,204,113,.15); color:#2ecc71; }
-  .off { background:rgba(231,76,60,.15); color:#e74c3c; }
-  .row { display:flex; justify-content:space-between; margin-top:10px; font-size:14px; }
+  body { background:var(--bg); color:var(--text); padding:20px 16px 28px; min-height:100vh; }
+
+  .hero { text-align:center; margin:8px 0 22px; }
+  .bolt { width:64px; height:64px; margin:0 auto 12px; border-radius:20px;
+    background:linear-gradient(135deg,#7c6cff,#4ea8ff); display:flex; align-items:center; justify-content:center;
+    font-size:34px; box-shadow:0 8px 32px rgba(124,108,255,.35); }
+  .hero h1 { font-size:22px; letter-spacing:.3px; }
+  .hero small { color:var(--dim); display:block; margin-top:4px; font-size:13px; }
+
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; margin-bottom:14px; }
+  .status { display:inline-block; padding:5px 14px; border-radius:999px; font-size:13px; font-weight:700; }
+  .ok  { background:var(--green-bg); color:var(--green); }
+  .off { background:rgba(231,76,60,.14); color:#ff6b5e; }
+  .row { display:flex; justify-content:space-between; margin-top:12px; font-size:14px; }
   .row span:first-child { color:var(--dim); }
-  .conf { word-break:break-all; font-size:12px; color:var(--dim); margin-top:10px; max-height:60px; overflow:auto; }
-  button { width:100%; padding:14px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:15px; font-weight:600; margin-top:10px; cursor:pointer; }
-  .ghost { background:var(--card); border:1px solid var(--line); color:var(--text); }
-  #qr { display:none; width:200px; margin:12px auto 0; border-radius:12px; }
-  .buy { text-align:center; color:var(--dim); }
+  .conf { word-break:break-all; font-size:12px; color:var(--dim); margin-top:12px; max-height:64px; overflow:auto;
+    background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+  .buy { text-align:center; color:var(--dim); line-height:1.5; }
+
+  button { width:100%; padding:15px; border:0; border-radius:14px; font-size:15px; font-weight:700;
+    margin-top:10px; cursor:pointer; transition:transform .06s ease, filter .15s ease; }
+  button:active { transform:scale(.98); }
+
+  .btn-green  { background:linear-gradient(135deg,#27c26a,#1fa858); color:#fff; box-shadow:0 6px 22px rgba(46,204,113,.25); }
+  .btn-blue   { background:linear-gradient(135deg,#4ea8ff,#3b7ddd); color:#fff; box-shadow:0 6px 22px rgba(78,168,255,.22); }
+  .btn-accent { background:linear-gradient(135deg,#7c6cff,#5f4ee0); color:#fff; box-shadow:0 6px 22px rgba(124,108,255,.25); }
+  .ghost { background:var(--card2); border:1px solid var(--line); color:var(--text); font-weight:600; }
+
+  #qr { display:none; width:210px; margin:14px auto 0; border-radius:14px; }
+  .foot { text-align:center; color:var(--dim); font-size:12px; margin-top:20px; }
 </style>
 </head>
 <body>
-  <div class="logo">
+  <div class="hero">
     <div class="bolt">⚡</div>
-    <h1>Theta VPN<small>ваш личный доступ</small></h1>
+    <h1>Theta VPN</h1>
+    <small>быстрый и приватный доступ в интернет</small>
   </div>
 
   <div id="content">Загрузка…</div>
+
+  <div class="foot">Theta VPN · обновление серверов каждые 4 часа</div>
 
 <script>
 const tg = window.Telegram.WebApp;
 tg.ready();
 tg.expand();
-tg.setHeaderColor('#0e1116');
+tg.setHeaderColor('#0b0e14');
+tg.setBackgroundColor('#0b0e14');
 
 async function load() {
   const el = document.getElementById('content');
@@ -51,7 +75,7 @@ async function load() {
         <span class="status off">Ошибка загрузки</span>
         <p class="buy" style="margin-top:12px">Не удалось загрузить профиль.<br>Попробуй ещё раз.</p>
       </div>
-      <button onclick="load()">🔄 Обновить</button>`;
+      <button class="btn-accent" onclick="load()">🔄 Обновить</button>`;
   }
 }
 
@@ -65,20 +89,20 @@ function render(d) {
     el.innerHTML = `
       <div class="card">
         <span class="status off">Нет подписки</span>
-        <p class="buy" style="margin-top:12px">Оформите подписку в боте —<br>нажмите «🚀 Купить VPN».</p>
+        <p class="buy" style="margin-top:14px">Оформи подписку в боте —<br>нажми «🚀 Купить VPN» или<br>возьми «🎁 Пробный период».</p>
       </div>`;
     return;
   }
   el.innerHTML = `
     <div class="card">
-      <span class="status ok">Активна</span>
+      <span class="status ok">● Подписка активна</span>
       <div class="row"><span>Тариф</span><span>${esc(d.plan)}</span></div>
       <div class="row"><span>Действует до</span><span>${esc(d.expires_at)} UTC</span></div>
       <div class="conf" id="conf">${esc(d.config)}</div>
     </div>
-    <button onclick="connect('happ')">⚡ Подключить в Happ</button>
-    <button onclick="connect('incy')">🔷 Подключить в INCY</button>
-    <button class="ghost" onclick="copy()">📋 Скопировать конфиг</button>
+    <button class="btn-green" onclick="connect('happ')">⚡ Подключить в Happ</button>
+    <button class="btn-blue" onclick="connect('incy')">🔑 Подключить в INCY</button>
+    <button class="ghost" onclick="copy()">📋 Скопировать ссылку</button>
     <button class="ghost" onclick="showQr()">🔳 Показать QR-код</button>
     <img id="qr" alt="QR">`;
   window._conf = d.config;
@@ -88,7 +112,7 @@ async function copy() {
   try { await navigator.clipboard.writeText(window._conf); }
   catch { const t = document.getElementById('conf'); const r = document.createRange(); r.selectNodeContents(t); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); getSelection().removeAllRanges(); }
   tg.HapticFeedback.notificationOccurred('success');
-  tg.showAlert('Конфиг скопирован ✅');
+  tg.showAlert('Ссылка скопирована ✅');
 }
 
 function b64(s) {
@@ -101,7 +125,6 @@ function toAppLink(app, c) {
     return 'happ://add/' + b64(c);
   }
   if (app === 'incy') return 'incy://add/' + c;
-  if (app === 'hiddify') return 'hiddify://import/' + c;
   return c;
 }
 
