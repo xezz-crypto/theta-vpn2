@@ -123,7 +123,7 @@ async function loadFree() {
     const el = document.getElementById('free');
     let html = `<div class="card" style="margin-top:16px">
       <span class="status ok">Бесплатные сервера</span>
-      <p class="buy" style="margin-top:10px">Публичные сервера без подписки.<br>Нажми — клиент настроится сам.</p>
+      <p class="buy" style="margin-top:10px">Публичные сервера без подписки.<br>Нажми — в приложение добавится 5 случайных серверов.</p>
     </div>`;
     servers.forEach((s, i) => {
       html += `
@@ -160,10 +160,16 @@ function freeQr(i) {
   }
 }
 
-function freeConnect(i, app) {
-  const s = window._free[i];
-  if (!s) return;
-  openExternal(toAppLink(app, s.config));
+async function freeConnect(i, app) {
+  try {
+    const r = await fetch('/api/free/random?n=5');
+    const d = await r.json();
+    if (!d.configs || !d.configs.length) { tg.showAlert('Сервера не загрузились, попробуй ещё раз'); return; }
+    const link = app === 'incy'
+      ? 'incy://add/' + d.configs[0]
+      : 'happ://add/' + b64(d.configs.join('\n'));
+    openExternal(link);
+  } catch { tg.showAlert('Ошибка, попробуй ещё раз'); }
 }
 
 load();

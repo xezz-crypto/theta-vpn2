@@ -1,8 +1,12 @@
 import hmac
 import hashlib
 import json
+import random
+import time
 from contextlib import asynccontextmanager
 from urllib.parse import parse_qsl
+
+import httpx
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
@@ -66,6 +70,45 @@ async def health():
 @app.get("/api/free")
 async def free_servers():
     return {"servers": config.free_servers}
+
+
+_free_cache: dict = {"ts": 0.0, "configs": []}
+_CONFIG_PREFIXES = ("vless://", "vmess://", "trojan://", "ss://")
+
+
+async def _fetch_free_configs() -> list:
+    now = time.time()
+    if _free_cache["configs"] and now - _free_cache["ts"] < 600:
+        return _free_cache["configs"]
+    urls = [
+        s.get("config") for s in config.free_servers
+        if isinstance(s, dict) and str(s.get("config", "")).startswith(("http://", "https://"))
+    ]
+    lines: list = []
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+        for url in urls:
+            try:
+                resp = await client.get(url)
+                resp.raise_for_status()
+                for line in resp.text.splitlines():
+                    line = line.strip()
+                    if line.startswith(_CONFIG_PREFIXES):
+                        lines.append(line)
+            except Exception:
+                continue
+    if lines:
+        _free_cache["ts"] = now
+        _free_cache["configs"] = lines
+    return lines
+
+
+@app.get("/api/free/random")
+async def free_random(n: int = 5):
+    configs = await _fetch_free_configs()
+    if not configs:
+        raise HTTPException(status_code=502, detail="No free configs available")
+    n = max(1, min(n, 20))
+    return {"configs": random.sample(configs, min(n, len(configs)))}
 
 
 @app.get("/connect")
