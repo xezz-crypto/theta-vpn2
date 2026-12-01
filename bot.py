@@ -18,6 +18,7 @@ async def on_startup(bot: Bot) -> None:
     await bot.set_my_commands(
         [
             BotCommand(command="start", description="Главное меню"),
+            BotCommand(command="connect", description="Подключить VPN"),
             BotCommand(command="mysub", description="Моя подписка"),
         ],
         scope=BotCommandScopeDefault(),

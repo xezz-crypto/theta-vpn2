@@ -154,7 +154,7 @@ OUTLINE_API_URL=https://.../access-keys/<secret>
 Работает из коробки через Telegram Stars (валюта `XTR`, провайдер-токен не нужен). Тарифы задаются в `PLANS` (env, JSON):
 
 ```env
-PLANS={"1m":{"title":"1 месяц","days":30,"stars":150,"price_rub":199},"3m":{"title":"3 месяца","days":90,"stars":350,"price_rub":449},"12m":{"title":"12 месяцев","days":365,"stars":990,"price_rub":1190}}
+PLANS={"1m":{"title":"1 месяц","days":30,"stars":99,"price_rub":129},"3m":{"title":"3 месяца","days":90,"stars":249,"price_rub":325},"12m":{"title":"12 месяцев","days":365,"stars":749,"price_rub":975}}
 ```
 
 Продление: если подписка активна, новая оплата добавляет дни к текущей дате окончания. Все платежи логируются в таблицу `payments`, админам приходит уведомление.

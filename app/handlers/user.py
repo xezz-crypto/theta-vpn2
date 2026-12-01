@@ -22,6 +22,7 @@ def ref_link(bot_username: str, telegram_id: int) -> str:
 async def main_kb(telegram_id: int | None = None) -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton(text="\U0001f680 \u041a\u0443\u043f\u0438\u0442\u044c VPN", callback_data="menu:buy")],
+        [InlineKeyboardButton(text="\u26a1 \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c VPN", callback_data="menu:connect")],
     ]
     if config.trial_days > 0 and telegram_id and not await db.trial_used(telegram_id):
         rows.append(
@@ -115,6 +116,54 @@ async def cmd_mysub(message: Message) -> None:
     )
 
 
+@router.message(Command("connect"))
+async def cmd_connect(message: Message) -> None:
+    await send_connect(message, message.from_user.id)
+
+
+async def connect_config(telegram_id: int) -> str | None:
+    sub = await db.get_subscription(telegram_id)
+    if not sub or sub["expired"]:
+        return None
+    user_row = await db.get_user(telegram_id)
+    fresh = await billing.ensure_config(telegram_id, user_row.get("username") if user_row else None)
+    return fresh or sub["config"]
+
+
+async def send_connect(message: Message, telegram_id: int) -> None:
+    cfg = await connect_config(telegram_id)
+    if not cfg:
+        await message.answer(
+            "\U0001f4ed \u0423 \u0432\u0430\u0441 \u043d\u0435\u0442 \u0430\u043a\u0442\u0438\u0432\u043d\u043e\u0439 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438.\n"
+            "\u0412\u043e\u0437\u044c\u043c\u0438 \u043f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u0438\u043b\u0438 \u043e\u0444\u043e\u0440\u043c\u0438 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0443 \u2014 "
+            "\u0438 \u043f\u043e\u044f\u0432\u0438\u0442\u0441\u044f \u043a\u043d\u043e\u043f\u043a\u0430 \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f.",
+            reply_markup=await main_kb(telegram_id),
+        )
+        return
+    rows = []
+    if config.webapp_url:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="\U0001f4f1 \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0432 \u043e\u0434\u0438\u043d \u0442\u0430\u043f",
+                    web_app=WebAppInfo(url=config.webapp_url),
+                )
+            ]
+        )
+    rows.append([InlineKeyboardButton(text="\u2b05\ufe0f \u041d\u0430\u0437\u0430\u0434", callback_data="menu:main")])
+    await message.answer(
+        "\u26a1 <b>\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 VPN</b>\n\n"
+        "1\ufe0f\u20e3 \u0423\u0441\u0442\u0430\u043d\u043e\u0432\u0438 <b>Happ</b> (Google Play / App Store) \u0438\u043b\u0438 <b>INCY</b>\n"
+        "2\ufe0f\u20e3 \u0412 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438: \u00ab+\u00bb \u2192 \u00ab\u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0443\u00bb (Import from URL)\n"
+        "3\ufe0f\u20e3 \u0412\u0441\u0442\u0430\u0432\u044c \u0441\u0441\u044b\u043b\u043a\u0443 \u043d\u0438\u0436\u0435 \u2014 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 \u0434\u043e\u0431\u0430\u0432\u044f\u0442\u0441\u044f \u0441\u0430\u043c\u0438 "
+        "\u0438 \u0431\u0443\u0434\u0443\u0442 \u0430\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438 \u043e\u0431\u043d\u043e\u0432\u043b\u044f\u0442\u044c\u0441\u044f\n\n"
+        "\U0001f517 \u0422\u0432\u043e\u044f \u0441\u0441\u044b\u043b\u043a\u0430 \u2014 \u043d\u0430\u0436\u043c\u0438, \u0447\u0442\u043e\u0431\u044b \u0441\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c:\n"
+        f"<code>{cfg}</code>",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+        disable_web_page_preview=True,
+    )
+
+
 async def subscription_text(telegram_id: int) -> str:
     sub = await db.get_subscription(telegram_id)
     if not sub or sub["expired"]:
@@ -157,6 +206,8 @@ async def on_menu(cb: CallbackQuery) -> None:
         await cb.message.edit_text(
             text, reply_markup=await main_kb(cb.from_user.id), disable_web_page_preview=True
         )
+    elif action == "connect":
+        await send_connect(cb.message, cb.from_user.id)
     elif action == "ref":
         me = await cb.bot.me()
         link = ref_link(me.username, cb.from_user.id)

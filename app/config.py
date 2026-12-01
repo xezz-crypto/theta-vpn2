@@ -18,9 +18,9 @@ def _free_servers() -> list:
 
 def _plans() -> dict:
     default = {
-        "1m": {"title": "1 месяц", "days": 30, "stars": 150, "price_rub": 199},
-        "3m": {"title": "3 месяца", "days": 90, "stars": 350, "price_rub": 449},
-        "12m": {"title": "12 месяцев", "days": 365, "stars": 990, "price_rub": 1190},
+        "1m": {"title": "1 месяц", "days": 30, "stars": 99, "price_rub": 129},
+        "3m": {"title": "3 месяца", "days": 90, "stars": 249, "price_rub": 325},
+        "12m": {"title": "12 месяцев", "days": 365, "stars": 749, "price_rub": 975},
     }
     raw = os.getenv("PLANS", "")
     if not raw:
