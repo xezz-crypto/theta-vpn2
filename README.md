@@ -58,7 +58,25 @@ cloudflared tunnel --url http://localhost:8080   # быстрый вариант
 
 5. В BotFather: `/setmenubutton` → выбери бота → URL мини-аппа.
 
-## Вариант А: деплой на Render (без своего сервера)
+## Вариант А: деплой на Koyeb (без карты и своего сервера)
+
+1. Запушь репозиторий на GitHub (уже сделано).
+2. Зарегистрируйся на [koyeb.com](https://www.koyeb.com) через GitHub.
+3. **Create App → GitHub** → выбери репозиторий `theta-vpn2` → builder определит Dockerfile сам.
+4. В настройках сервиса:
+   - **Exposed port**: `8080`, протокол HTTP;
+   - **Health check**: путь `/api/health`;
+   - **Environment variables**: `BOT_TOKEN`, `ADMIN_IDS`, `WEBAPP_SECRET` (= токен бота),
+     `VPN_PROVIDER=manual`, `MANUAL_CONFIG_URL` (тестовый конфиг). `WEBAPP_URL` пока не ставь.
+5. **Deploy** → получишь URL вида `https://theta-vpn2-xxxx.koyeb.app`.
+6. Добавь env-переменную `WEBAPP_URL` = этот URL → сервис передеплоится.
+7. В BotFather: `/setmenubutton` → URL = тот же `https://theta-vpn2-xxxx.koyeb.app`.
+
+Нюансы бесплатного тарифа Koyeb: 512 MB RAM, инстанс один, при простое может засыпать,
+диск эфемерный (база SQLite очищается при рестарте/деплое). Для боевого режима — Starter
+на Koyeb, Render (Starter) или VPS.
+
+## Вариант А-2: деплой на Render
 
 1. Запушь репозиторий на GitHub.
 2. На [render.com](https://dashboard.render.com) → **New → Blueprint** → выбери репозиторий.
