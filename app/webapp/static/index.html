@@ -32,6 +32,7 @@
   </div>
 
   <div id="content">Загрузка…</div>
+  <div id="free"></div>
 
 <script>
 const tg = window.Telegram.WebApp;
@@ -103,7 +104,44 @@ function showQr() {
   }
 }
 
+async function loadFree() {
+  try {
+    const r = await fetch('/api/free');
+    const d = await r.json();
+    const servers = d.servers || [];
+    if (!servers.length) return;
+    const el = document.getElementById('free');
+    let html = `<div class="card" style="margin-top:16px">
+      <span class="status ok">Бесплатные сервера</span>
+      <p class="buy" style="margin-top:10px">Публичные сервера без подписки.<br>Нажми — клиент настроится сам.</p>
+    </div>`;
+    servers.forEach((s, i) => {
+      html += `
+      <div class="card" style="padding:12px 16px">
+        <b style="font-size:14px">${esc(s.title || 'Server')}</b>
+        <button style="margin-top:8px" onclick="freeConnect(${i},'happ')">⚡ Подключить в Happ</button>
+        <button class="ghost" style="margin-top:8px" onclick="freeConnect(${i},'incy')">🔑 Подключить в INCY</button>
+      </div>`;
+    });
+    el.innerHTML = html;
+    window._free = servers;
+  } catch {}
+}
+
+function freeConnect(i, app) {
+  const s = window._free[i];
+  if (!s) return;
+  const c = s.config;
+  const url = app === 'happ'
+    ? 'happ://add/' + b64(c)
+    : 'incy://add/' + c;
+  const a = document.createElement('a');
+  a.href = url;
+  a.click();
+}
+
 load();
+loadFree();
 </script>
 </body>
 </html>

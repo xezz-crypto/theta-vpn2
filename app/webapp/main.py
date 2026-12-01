@@ -63,6 +63,11 @@ async def health():
     return {"status": "ok"}
 
 
+@app.get("/api/free")
+async def free_servers():
+    return {"servers": config.free_servers}
+
+
 @app.post("/api/platega/webhook")
 async def platega_webhook(request: Request):
     if not config.platega_enabled:
@@ -98,8 +103,8 @@ async def platega_webhook(request: Request):
 
 
 @app.get("/api/qr")
-async def qr(request: Request, data: str):
-    validate_init_data(request.headers.get("X-Init-Data", ""))
+async def qr(request: Request, data: str, init: str = ""):
+    validate_init_data(request.headers.get("X-Init-Data", "") or init)
     img = qrcode.make(data, error_correction=ERROR_CORRECT_M, box_size=8, border=2)
     buf = BytesIO()
     img.save(buf, format="PNG")
