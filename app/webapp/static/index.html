@@ -46,6 +46,9 @@
     background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-top:10px; font-size:14px; }
   .plan .dim { color:var(--dim); font-size:12px; }
   .mini-btn { width:auto; padding:9px 14px; margin:0; border-radius:10px; font-size:13px; }
+  .steps { background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:12px 14px;
+    margin-top:12px; font-size:13px; color:var(--dim); line-height:1.6; }
+  .steps b { color:var(--text); }
   .foot { text-align:center; color:var(--dim); font-size:12px; margin-top:20px; }
 </style>
 </head>
@@ -123,7 +126,7 @@ function render(d) {
     <div class="card">
       <b>🚀 Тарифы</b>
       ${d.plans.map(planRow).join('')}
-      <p class="buy" style="margin-top:10px">Нажми на тариф — откроется бот продажи звёзд с готовой суммой.<br>Купи звёзды и оплати подписку в боте.</p>
+      ${starsHint()}
     </div>
     <div class="card">
       <b>🤝 Партнёрка</b>
@@ -145,9 +148,22 @@ function fmtMoney(v) {
 function buyStars(amount) {
   const base = window._d && window._d.stars_shop;
   if (!base) { tg.showAlert('Бот для покупки звёзд не настроен'); return; }
-  const link = base.replace(/\/$/, '') + '?start=' + amount;
-  if (tg.openTelegramLink) { tg.openTelegramLink(link); }
-  else { window.open(link, '_blank'); }
+  window._starsAmount = amount;
+  if (tg.openTelegramLink) { tg.openTelegramLink(base); }
+  else { window.open(base, '_blank'); }
+}
+
+function starsHint() {
+  const shopName = ((window._d && window._d.stars_shop) || '').split('/').pop();
+  return `
+    <div class="steps">
+      <b>Как купить звёзды и оплатить:</b><br><br>
+      1️⃣ Нажми на тариф — откроется бот @${esc(shopName)}<br>
+      2️⃣ «Купить звёзды» → «Покупаю себе»<br>
+      3️⃣ Введи сумму: <b>${window._starsAmount || 'столько ⭐, сколько на кнопке тарифа'}</b><br>
+      4️⃣ Оплати<br>
+      5️⃣ Вернись в бота Theta VPN → «🚀 Купить VPN» → выбери тариф → оплати звёздами ⭐
+    </div>`;
 }
 
 async function startTrial() {
