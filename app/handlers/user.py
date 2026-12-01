@@ -229,14 +229,27 @@ async def on_menu(cb: CallbackQuery) -> None:
             lines.append("\u041f\u043e\u043a\u0430 \u043d\u0438\u043a\u043e\u0433\u043e. \u041f\u043e\u0434\u0435\u043b\u0438\u0441\u044c \u0441\u0441\u044b\u043b\u043a\u043e\u0439!")
         await cb.message.edit_text("\n".join(lines), reply_markup=await main_kb(cb.from_user.id))
     elif action == "help":
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                *(
+                    await main_kb(cb.from_user.id)
+                ).inline_keyboard,
+                [
+                    InlineKeyboardButton(
+                        text=f"\U0001f4ac \u041f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0430 @{config.support_username}",
+                        url=f"https://t.me/{config.support_username}",
+                    )
+                ],
+            ]
+        )
         await cb.message.edit_text(
             "\u2753 <b>\u041f\u043e\u043c\u043e\u0449\u044c</b>\n\n"
             "1. \u041a\u0443\u043f\u0438\u0442\u0435 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0443 (Stars \u0438\u043b\u0438 \u043a\u0430\u0440\u0442\u043e\u0439).\n"
             "2. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u043c\u0438\u043d\u0438-\u0430\u043f\u043f \u2014 \u0442\u0430\u043c \u043a\u043e\u043d\u0444\u0438\u0433 \u0438 QR-\u043a\u043e\u0434.\n"
             "3. \u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0432 Happ\u00bb \u0438\u043b\u0438 \u00abINCY\u00bb \u2014 \u043a\u043b\u0438\u0435\u043d\u0442 \u043d\u0430\u0441\u0442\u0440\u043e\u0438\u0442\u0441\u044f \u0441\u0430\u043c.\n"
             "4. \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0430\u0439\u0442\u0435\u0441\u044c.\n\n"
-            "\u041f\u0440\u043e\u0431\u043b\u0435\u043c\u044b? \u041d\u0430\u043f\u0438\u0448\u0438\u0442\u0435 \u0432 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0443.",
-            reply_markup=await main_kb(cb.from_user.id),
+            f"\u041f\u0440\u043e\u0431\u043b\u0435\u043c\u044b? \u041d\u0430\u043f\u0438\u0448\u0438\u0442\u0435 \u0432 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0443: @{config.support_username}",
+            reply_markup=kb,
         )
     await cb.answer()
 

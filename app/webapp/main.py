@@ -5,6 +5,7 @@ import json
 from contextlib import asynccontextmanager
 from urllib.parse import parse_qsl
 
+from aiogram import Bot
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -22,6 +23,14 @@ async def lifespan(app: FastAPI):
     await db.init_db()
     vpn.setup_provider()
     refresher_task = asyncio.create_task(subpool.refresher())
+    bot = Bot(token=config.bot_token)
+    try:
+        me = await bot.get_me()
+        app.state.bot_username = me.username
+    except Exception:
+        app.state.bot_username = ""
+    finally:
+        await bot.session.close()
     yield
     refresher_task.cancel()
 
@@ -50,15 +59,86 @@ async def profile(request: Request):
     tg_user = validate_init_data(init_data)
     telegram_id = int(tg_user["id"])
     sub = await db.get_subscription(telegram_id)
-    if not sub or sub["expired"]:
-        return {"active": False, "username": tg_user.get("username")}
-    return {
-        "active": True,
+    user_row = await db.get_user(telegram_id)
+    referrals = await db.list_referrals(telegram_id)
+    bot_username = getattr(request.app.state, "bot_username", "")
+    ref_link = f"https://t.me/{bot_username}?start=ref{telegram_id}" if bot_username else ""
+    plans = [
+        {"id": pid, "title": p.get("title"), "stars": p.get("stars"), "price_rub": p.get("price_rub")}
+        for pid, p in config.plans.items()
+    ]
+    data = {
         "username": tg_user.get("username"),
-        "plan": sub.get("plan_id"),
-        "expires_at": sub.get("expires_at"),
-        "config": sub.get("config"),
+        "plans": plans,
+        "platega": config.platega_enabled,
+        "support": config.support_username,
+        "trial": {"days": config.trial_days, "used": await db.trial_used(telegram_id)},
+        "referral": {
+            "link": ref_link,
+            "bonus": float(user_row.get("bonus_balance") or 0) if user_row else 0.0,
+            "count": len(referrals),
+            "paid": sum(1 for r in referrals if r["paid"]),
+        },
     }
+    if not sub or sub["expired"]:
+        data["active"] = False
+        return data
+    data.update(
+        active=True,
+        plan=sub.get("plan_id"),
+        expires_at=sub.get("expires_at"),
+        config=sub.get("config"),
+    )
+    return data
+
+
+@app.post("/api/trial")
+async def api_trial(request: Request):
+    tg_user = validate_init_data(request.headers.get("X-Init-Data", ""))
+    telegram_id = int(tg_user["id"])
+    if config.trial_days <= 0:
+        raise HTTPException(status_code=400, detail="Trial disabled")
+    if await db.trial_used(telegram_id):
+        raise HTTPException(status_code=400, detail="Trial already used")
+    sub = await db.get_subscription(telegram_id)
+    if sub and not sub["expired"]:
+        raise HTTPException(status_code=400, detail="Subscription already active")
+    await db.upsert_user(telegram_id, tg_user.get("username"))
+    await db.mark_trial_used(telegram_id)
+    config_value = await billing.ensure_config(telegram_id, tg_user.get("username"))
+    if not config_value:
+        raise HTTPException(status_code=502, detail="Failed to issue config")
+    expires_at = await db.activate_subscription(telegram_id, "trial", config.trial_days, config_value)
+    return {"ok": True, "expires_at": expires_at, "config": config_value}
+
+
+@app.post("/api/pay/card")
+async def pay_card(request: Request):
+    tg_user = validate_init_data(request.headers.get("X-Init-Data", ""))
+    telegram_id = int(tg_user["id"])
+    body = await request.json()
+    plan_id = str(body.get("plan_id", ""))
+    plan = config.plans.get(plan_id)
+    if not plan or not plan.get("price_rub"):
+        raise HTTPException(status_code=400, detail="Unknown plan")
+    if not config.platega_enabled:
+        raise HTTPException(status_code=400, detail="Card payments not configured")
+    try:
+        data = await platega.create_transaction(
+            amount=float(plan["price_rub"]),
+            description=f"Theta VPN \u2014 {plan['title']}",
+            return_url=config.webapp_url or "https://t.me",
+            failed_url=config.webapp_url or "https://t.me",
+            payload=plan_id,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Platega error: {e!r}")
+    transaction_id = data.get("transactionId")
+    redirect = data.get("redirect")
+    if not transaction_id or not redirect:
+        raise HTTPException(status_code=502, detail="Platega returned no redirect")
+    await db.create_pending_payment(transaction_id, telegram_id, plan_id, float(plan["price_rub"]))
+    return {"redirect": redirect, "transaction_id": transaction_id}
 
 
 @app.get("/api/health")
