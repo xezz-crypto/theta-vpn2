@@ -1,4 +1,4 @@
-from aiogram import Router, F
+from aiogram import Router, F, Bot
 from aiogram.filters import CommandStart, Command
 from aiogram.types import (
     Message,
@@ -15,39 +15,51 @@ from app import vpn
 router = Router()
 
 
-def main_kb() -> InlineKeyboardMarkup:
+async def main_kb(telegram_id: int | None = None) -> InlineKeyboardMarkup:
     rows = [
-        [InlineKeyboardButton(text="🚀 Купить VPN", callback_data="menu:buy")],
+        [InlineKeyboardButton(text="\U0001f680 \u041a\u0443\u043f\u0438\u0442\u044c VPN", callback_data="menu:buy")],
     ]
+    if config.trial_days > 0 and telegram_id and not await db.trial_used(telegram_id):
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"\U0001f381 \u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u2014 {config.trial_days} \u0434\u043d. \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u043e",
+                    callback_data="trial",
+                )
+            ]
+        )
     if config.webapp_url:
         rows.append(
             [
                 InlineKeyboardButton(
-                    text="📱 Мини-апп",
+                    text="\U0001f4f1 \u041c\u0438\u043d\u0438-\u0430\u043f\u043f",
                     web_app=WebAppInfo(url=config.webapp_url),
                 )
             ]
         )
     rows.append(
         [
-            InlineKeyboardButton(text="📋 Мой конфиг", callback_data="menu:my"),
-            InlineKeyboardButton(text="❓ Помощь", callback_data="menu:help"),
+            InlineKeyboardButton(text="\U0001f4cb \u041c\u043e\u0439 \u043a\u043e\u043d\u0444\u0438\u0433", callback_data="menu:my"),
+            InlineKeyboardButton(text="\u2753 \u041f\u043e\u043c\u043e\u0449\u044c", callback_data="menu:help"),
         ]
     )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def plans_kb() -> InlineKeyboardMarkup:
-    rows = [
-        [
-            InlineKeyboardButton(
-                text=f"{plan['title']} — {plan['stars']} ⭐",
-                callback_data=f"buy:{plan_id}",
-            )
-        ]
-        for plan_id, plan in config.plans.items()
-    ]
-    rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:main")])
+    rows = []
+    for plan_id, plan in config.plans.items():
+        rub = plan.get("price_rub")
+        price = f"{plan['stars']} \u2b50 / {rub} \u20bd" if rub else f"{plan['stars']} \u2b50"
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"{plan['title']} \u2014 {price}",
+                    callback_data=f"buy:{plan_id}",
+                )
+            ]
+        )
+    rows.append([InlineKeyboardButton(text="\u2b05\ufe0f \u041d\u0430\u0437\u0430\u0434", callback_data="menu:main")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -55,34 +67,36 @@ def plans_kb() -> InlineKeyboardMarkup:
 async def cmd_start(message: Message) -> None:
     await db.upsert_user(message.from_user.id, message.from_user.username)
     await message.answer(
-        "⚡ <b>Theta VPN</b>\n\n"
-        "Быстрый и приватный VPN прямо в Telegram.\n"
-        "Без логов, без слежки — оплати звёздами и пользуйся.\n\n"
-        "Выбери действие:",
-        reply_markup=main_kb(),
+        "\u26a1 <b>Theta VPN</b>\n\n"
+        "\u0411\u044b\u0441\u0442\u0440\u044b\u0439 \u0438 \u043f\u0440\u0438\u0432\u0430\u0442\u043d\u044b\u0439 VPN \u043f\u0440\u044f\u043c\u043e \u0432 Telegram.\n"
+        "\u041e\u043f\u043b\u0430\u0442\u0430 \u0437\u0432\u0451\u0437\u0434\u0430\u043c\u0438 \u0438\u043b\u0438 \u043a\u0430\u0440\u0442\u043e\u0439 \u2014 \u0438 \u043f\u043e\u043b\u044c\u0437\u0443\u0439\u0441\u044f.\n\n"
+        "\u0412\u044b\u0431\u0435\u0440\u0438 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435:",
+        reply_markup=await main_kb(message.from_user.id),
     )
 
 
 @router.message(Command("mysub"))
 async def cmd_mysub(message: Message) -> None:
     text = await subscription_text(message.from_user.id)
-    await message.answer(text, reply_markup=main_kb(), disable_web_page_preview=True)
+    await message.answer(
+        text, reply_markup=await main_kb(message.from_user.id), disable_web_page_preview=True
+    )
 
 
 async def subscription_text(telegram_id: int) -> str:
     sub = await db.get_subscription(telegram_id)
     if not sub or sub["expired"]:
         return (
-            "📭 У вас нет активной подписки.\n"
-            "Нажмите «🚀 Купить VPN», чтобы подключиться."
+            "\U0001f4ed \u0423 \u0432\u0430\u0441 \u043d\u0435\u0442 \u0430\u043a\u0442\u0438\u0432\u043d\u043e\u0439 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0438.\n"
+            "\u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\U0001f680 \u041a\u0443\u043f\u0438\u0442\u044c VPN\u00bb, \u0447\u0442\u043e\u0431\u044b \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f."
         )
     return (
-        "✅ <b>Подписка активна</b>\n\n"
-        f"Тариф: <b>{sub['plan_id']}</b>\n"
-        f"Действует до: <b>{sub['expires_at']} UTC</b>\n\n"
-        "Подключение: открой мини-апп и нажми «Подключить в Happ» или «INCY» —\n"
-        "клиент настроится автоматически.\n\n"
-        f"🔗 Конфиг:\n<code>{sub['config']}</code>"
+        "\u2705 <b>\u041f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u0430\u043a\u0442\u0438\u0432\u043d\u0430</b>\n\n"
+        f"\u0422\u0430\u0440\u0438\u0444: <b>{sub['plan_id']}</b>\n"
+        f"\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: <b>{sub['expires_at']} UTC</b>\n\n"
+        "\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435: \u043e\u0442\u043a\u0440\u043e\u0439 \u043c\u0438\u043d\u0438-\u0430\u043f\u043f \u0438 \u043d\u0430\u0436\u043c\u0438 \u00ab\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0432 Happ\u00bb \u0438\u043b\u0438 \u00abINCY\u00bb \u2014\n"
+        "\u043a\u043b\u0438\u0435\u043d\u0442 \u043d\u0430\u0441\u0442\u0440\u043e\u0438\u0442\u0441\u044f \u0430\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438.\n\n"
+        f"\U0001f517 \u041a\u043e\u043d\u0444\u0438\u0433:\n<code>{sub['config']}</code>"
     )
 
 
@@ -91,24 +105,78 @@ async def on_menu(cb: CallbackQuery) -> None:
     action = cb.data.split(":", 1)[1]
     if action == "main":
         await cb.message.edit_text(
-            "⚡ <b>Theta VPN</b>\n\nВыбери действие:", reply_markup=main_kb()
+            "\u26a1 <b>Theta VPN</b>\n\n\u0412\u044b\u0431\u0435\u0440\u0438 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435:",
+            reply_markup=await main_kb(cb.from_user.id),
         )
     elif action == "buy":
         await cb.message.edit_text(
-            "💳 <b>Выберите тариф</b>\n\nОплата — Telegram Stars ⭐:",
+            "\U0001f4b3 <b>\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u0430\u0440\u0438\u0444</b>\n\n"
+            "\u041e\u043f\u043b\u0430\u0442\u0430 \u2014 Telegram Stars \u2b50 \u0438\u043b\u0438 \u043a\u0430\u0440\u0442\u043e\u0439 \u20bd:",
             reply_markup=plans_kb(),
         )
     elif action == "my":
         text = await subscription_text(cb.from_user.id)
-        await cb.message.edit_text(text, reply_markup=main_kb(), disable_web_page_preview=True)
+        await cb.message.edit_text(
+            text, reply_markup=await main_kb(cb.from_user.id), disable_web_page_preview=True
+        )
     elif action == "help":
         await cb.message.edit_text(
-            "❓ <b>Помощь</b>\n\n"
-            "1. Купите подписку.\n"
-            "2. Откройте мини-апп — там конфиг и QR-код.\n"
-            "3. Импортируйте конфиг в клиент (v2rayNG, Hiddify, Outline и т.п.).\n"
-            "4. Подключайтесь.\n\n"
-            "Проблемы? Напишите /support <вопрос>.",
-            reply_markup=main_kb(),
+            "\u2753 <b>\u041f\u043e\u043c\u043e\u0449\u044c</b>\n\n"
+            "1. \u041a\u0443\u043f\u0438\u0442\u0435 \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0443 (Stars \u0438\u043b\u0438 \u043a\u0430\u0440\u0442\u043e\u0439).\n"
+            "2. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u043c\u0438\u043d\u0438-\u0430\u043f\u043f \u2014 \u0442\u0430\u043c \u043a\u043e\u043d\u0444\u0438\u0433 \u0438 QR-\u043a\u043e\u0434.\n"
+            "3. \u041d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0432 Happ\u00bb \u0438\u043b\u0438 \u00abINCY\u00bb \u2014 \u043a\u043b\u0438\u0435\u043d\u0442 \u043d\u0430\u0441\u0442\u0440\u043e\u0438\u0442\u0441\u044f \u0441\u0430\u043c.\n"
+            "4. \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0430\u0439\u0442\u0435\u0441\u044c.\n\n"
+            "\u041f\u0440\u043e\u0431\u043b\u0435\u043c\u044b? \u041d\u0430\u043f\u0438\u0448\u0438\u0442\u0435 \u0432 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0443.",
+            reply_markup=await main_kb(cb.from_user.id),
         )
+    await cb.answer()
+
+
+@router.callback_query(F.data == "trial")
+async def on_trial(cb: CallbackQuery) -> None:
+    if config.trial_days <= 0:
+        await cb.answer("\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u043e\u0442\u043a\u043b\u044e\u0447\u0451\u043d", show_alert=True)
+        return
+    if await db.trial_used(cb.from_user.id):
+        await cb.answer("\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u0443\u0436\u0435 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u043d", show_alert=True)
+        return
+    sub = await db.get_subscription(cb.from_user.id)
+    if sub and not sub["expired"]:
+        await cb.answer("\u0423 \u0432\u0430\u0441 \u0443\u0436\u0435 \u0435\u0441\u0442\u044c \u0430\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430", show_alert=True)
+        return
+
+    await db.upsert_user(cb.from_user.id, cb.from_user.username)
+    await db.mark_trial_used(cb.from_user.id)
+    try:
+        config_value = await vpn.provider.create_user(cb.from_user.id, cb.from_user.username)
+    except Exception as e:
+        for admin_id in config.admin_ids:
+            try:
+                await cb.bot.send_message(
+                    admin_id,
+                    f"[Theta VPN] \u041e\u0448\u0438\u0431\u043a\u0430 \u0432\u044b\u0434\u0430\u0447\u0438 \u0442\u0440\u0438\u0430\u043b\u0430 \u0434\u043b\u044f {cb.from_user.id}: {e!r}",
+                )
+            except Exception:
+                pass
+        await cb.message.answer(
+            "\u26a0\ufe0f \u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0432\u044b\u0434\u0430\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f. \u041d\u0430\u043f\u0438\u0448\u0438 \u0432 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u0443 \u2014 \u0440\u0430\u0437\u0431\u0435\u0440\u0451\u043c\u0441\u044f \u0432\u0440\u0443\u0447\u043d\u0443\u044e."
+        )
+        await cb.answer()
+        return
+
+    expires_at = await db.activate_subscription(cb.from_user.id, "trial", config.trial_days, config_value)
+    await cb.message.answer(
+        "\U0001f381 <b>\u041f\u0440\u043e\u0431\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u0430\u043a\u0442\u0438\u0432\u0438\u0440\u043e\u0432\u0430\u043d!</b>\n\n"
+        f"\u0414\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u0434\u043e: <b>{expires_at}</b> ({config.trial_days} \u0434\u043d.)\n\n"
+        "\u041e\u0442\u043a\u0440\u043e\u0439 \u043c\u0438\u043d\u0438-\u0430\u043f\u043f \u0438 \u043d\u0430\u0436\u043c\u0438 \u00ab\u26a1 \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0432 Happ\u00bb \u2014 "
+        "\u043a\u043b\u0438\u0435\u043d\u0442 \u043d\u0430\u0441\u0442\u0440\u043e\u0438\u0442\u0441\u044f \u0441\u0430\u043c (\u0438\u043b\u0438 \u00abINCY\u00bb)."
+    )
+    for admin_id in config.admin_ids:
+        try:
+            await cb.bot.send_message(
+                admin_id,
+                f"\U0001f381 {cb.from_user.username or cb.from_user.id} \u0432\u0437\u044f\u043b \u0442\u0440\u0438\u0430\u043b ({config.trial_days} \u0434\u043d.)",
+            )
+        except Exception:
+            pass
     await cb.answer()

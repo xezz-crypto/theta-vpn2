@@ -36,6 +36,16 @@ CREATE TABLE IF NOT EXISTS payments (
     created_at TEXT NOT NULL,
     FOREIGN KEY (telegram_id) REFERENCES users (telegram_id)
 );
+
+CREATE TABLE IF NOT EXISTS pending_payments (
+    transaction_id TEXT PRIMARY KEY,
+    telegram_id INTEGER NOT NULL,
+    plan_id TEXT NOT NULL,
+    amount REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (telegram_id) REFERENCES users (telegram_id)
+);
 """
 
 
@@ -55,6 +65,10 @@ async def init_db() -> None:
     _ensure_dir()
     async with aiosqlite.connect(config.db_path) as db:
         await db.executescript(SCHEMA)
+        try:
+            await db.execute("ALTER TABLE users ADD COLUMN trial_used INTEGER NOT NULL DEFAULT 0")
+        except aiosqlite.OperationalError:
+            pass
         await db.commit()
 
 
@@ -105,6 +119,54 @@ async def activate_subscription(telegram_id: int, plan_id: str, days: int, confi
         )
         await db.commit()
     return expires_at
+
+
+async def trial_used(telegram_id: int) -> bool:
+    async with aiosqlite.connect(config.db_path) as db:
+        cur = await db.execute("SELECT trial_used FROM users WHERE telegram_id = ?", (telegram_id,))
+        row = await cur.fetchone()
+        return bool(row and row[0])
+
+
+async def mark_trial_used(telegram_id: int) -> None:
+    async with aiosqlite.connect(config.db_path) as db:
+        await db.execute("UPDATE users SET trial_used = 1 WHERE telegram_id = ?", (telegram_id,))
+        await db.commit()
+
+
+async def create_pending_payment(transaction_id: str, telegram_id: int, plan_id: str, amount: float) -> None:
+    async with aiosqlite.connect(config.db_path) as db:
+        await db.execute(
+            "INSERT OR IGNORE INTO pending_payments (transaction_id, telegram_id, plan_id, amount, status, created_at) VALUES (?, ?, ?, ?, 'PENDING', ?)",
+            (transaction_id, telegram_id, plan_id, amount, fmt(now())),
+        )
+        await db.commit()
+
+
+async def get_pending_payment(transaction_id: str) -> dict | None:
+    async with aiosqlite.connect(config.db_path) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute("SELECT * FROM pending_payments WHERE transaction_id = ?", (transaction_id,))
+        row = await cur.fetchone()
+        return dict(row) if row else None
+
+
+async def set_pending_status(transaction_id: str, status: str) -> bool:
+    async with aiosqlite.connect(config.db_path) as db:
+        cur = await db.execute(
+            "UPDATE pending_payments SET status = ? WHERE transaction_id = ? AND status != ?",
+            (status, transaction_id, status),
+        )
+        await db.commit()
+        return cur.rowcount > 0
+
+
+async def get_user(telegram_id: int) -> dict | None:
+    async with aiosqlite.connect(config.db_path) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute("SELECT * FROM users WHERE telegram_id = ?", (telegram_id,))
+        row = await cur.fetchone()
+        return dict(row) if row else None
 
 
 async def get_subscription(telegram_id: int) -> dict | None:

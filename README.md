@@ -93,6 +93,14 @@ cloudflared tunnel --url http://localhost:8080   # быстрый вариант
   будет очищаться при каждом деплое — для теста норм, для продакшена возьми Starter или VPS.
 - Render засыпает бесплатный сервис при простое — бот перестаёт отвечать. Ещё аргумент за Starter.
 
+### Вариант А-3: Railway (используется, карта не нужна)
+
+1. На [railway.com](https://railway.com) → **New Project → Deploy from GitHub repo** → выбери репозиторий.
+2. В **Variables** добавь: `BOT_TOKEN`, `ADMIN_IDS`, `VPN_PROVIDER=manual`, `MANUAL_CONFIG_URL`, `WEBAPP_SECRET` (= токен бота), `WEBAPP_URL` (пока пусто).
+3. В **Settings → Networking → Generate Domain**, порт `8080`. Скопируй выданный URL в переменную `WEBAPP_URL` и нажми **Apply changes**.
+4. В BotFather: `/setmenubutton` → URL = тот же Railway-домен.
+5. Добавь **Volume**, примонтируй к `/app/data` и поставь `DB_PATH=/app/data/theta.db`, чтобы база переживала деплои.
+
 Продакшен на своём VPS — `docker compose up -d --build` (две службы: `bot` и `webapp`).
 
 ## Подключение клиентов: Happ и INCY
@@ -146,12 +154,38 @@ OUTLINE_API_URL=https://.../access-keys/<secret>
 Работает из коробки через Telegram Stars (валюта `XTR`, провайдер-токен не нужен). Тарифы задаются в `PLANS` (env, JSON):
 
 ```env
-PLANS={"1m":{"title":"1 месяц","days":30,"stars":150},"3m":{"title":"3 месяца","days":90,"stars":350}}
+PLANS={"1m":{"title":"1 месяц","days":30,"stars":150,"price_rub":199},"3m":{"title":"3 месяца","days":90,"stars":350,"price_rub":449},"12m":{"title":"12 месяцев","days":365,"stars":990,"price_rub":1190}}
 ```
 
 Продление: если подписка активна, новая оплата добавляет дни к текущей дате окончания. Все платежи логируются в таблицу `payments`, админам приходит уведомление.
 
-Хочешь принимать карты/крипту — добавь YooKassa или CryptoBot по аналогии с `handlers/payments.py` (тот же флоу: инвойс → подтверждение → `activate_subscription`).
+### Оплата картой через Platega
+
+1. Зарегистрируйся на [platega.io](https://platega.io), в личном кабинете возьми **Merchant ID** и **Secret Key**.
+2. Добавь переменные в Railway:
+
+```env
+PLATEGA_MERCHANT_ID=твой-merchant-id
+PLATEGA_SECRET=твой-secret-key
+PLATEGA_BASE_URL=https://app.platega.io
+PLATEGA_CARD_METHOD=10
+```
+
+   `PLATEGA_CARD_METHOD` — код платёжного метода: `10` — карты МИР/Visa/Mastercard (RUB), `2` — СБП по QR, `13` — крипта.
+3. В личном кабинете Platega укажи webhook-URL:
+
+```
+https://<твой-домен-railway>/api/platega/webhook
+```
+
+   Platega шлёт туда `X-MerchantId` / `X-Secret` и статус `CONFIRMED` — бот сам активирует подписку и напишет пользователю. Есть и резервный путь: кнопка «🔄 Проверить оплату» опрашивает статус транзакции напрямую.
+4. Цены в рублях задаются в `PLANS` полем `price_rub`.
+
+### Пробный период
+
+- `TRIAL_DAYS` (по умолчанию `3`) — сколько дней бесплатного доступа. `0` отключает триал.
+- В меню появляется кнопка «🎁 Пробный период» — выдаёт конфиг и подписку на N дней, один раз на пользователя (колонка `trial_used` в таблице `users`).
+- Если у пользователя уже есть активная подписка, триал недоступен.
 
 ## Мини-апп
 

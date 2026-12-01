@@ -10,9 +10,9 @@ def _admins() -> list[int]:
 
 def _plans() -> dict:
     default = {
-        "1m": {"title": "1 месяц", "days": 30, "stars": 150},
-        "3m": {"title": "3 месяца", "days": 90, "stars": 350},
-        "12m": {"title": "12 месяцев", "days": 365, "stars": 990},
+        "1m": {"title": "1 месяц", "days": 30, "stars": 150, "price_rub": 199},
+        "3m": {"title": "3 месяца", "days": 90, "stars": 350, "price_rub": 449},
+        "12m": {"title": "12 месяцев", "days": 365, "stars": 990, "price_rub": 1190},
     }
     raw = os.getenv("PLANS", "")
     if not raw:
@@ -40,7 +40,18 @@ class Config:
 
     outline_api_url: str = os.getenv("OUTLINE_API_URL", "")
 
+    trial_days: int = int(os.getenv("TRIAL_DAYS", "3"))
+
+    platega_merchant_id: str = os.getenv("PLATEGA_MERCHANT_ID", "")
+    platega_secret: str = os.getenv("PLATEGA_SECRET", "")
+    platega_base_url: str = os.getenv("PLATEGA_BASE_URL", "https://app.platega.io")
+    platega_card_method: int = int(os.getenv("PLATEGA_CARD_METHOD", "10"))
+
     plans: dict = field(default_factory=_plans)
+
+    @property
+    def platega_enabled(self) -> bool:
+        return bool(self.platega_merchant_id and self.platega_secret)
 
     def validate(self) -> None:
         if not self.bot_token:

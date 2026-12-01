@@ -1,6 +1,7 @@
 import hmac
 import hashlib
 import json
+from contextlib import asynccontextmanager
 from urllib.parse import parse_qsl
 
 from fastapi import FastAPI, HTTPException, Request
@@ -11,10 +12,18 @@ import qrcode
 from qrcode.constants import ERROR_CORRECT_M
 from io import BytesIO
 
-from app import db
+from app import db, vpn, platega, billing
 from app.config import config
 
-app = FastAPI(title="Theta VPN WebApp")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await db.init_db()
+    vpn.setup_provider()
+    yield
+
+
+app = FastAPI(title="Theta VPN WebApp", lifespan=lifespan)
 
 
 def validate_init_data(init_data: str) -> dict:
@@ -52,6 +61,40 @@ async def profile(request: Request):
 @app.get("/api/health")
 async def health():
     return {"status": "ok"}
+
+
+@app.post("/api/platega/webhook")
+async def platega_webhook(request: Request):
+    if not config.platega_enabled:
+        raise HTTPException(status_code=503, detail="Platega is not configured")
+    merchant = request.headers.get("X-MerchantId", "")
+    secret = request.headers.get("X-Secret", "")
+    if not (
+        hmac.compare_digest(merchant, config.platega_merchant_id)
+        and hmac.compare_digest(secret, config.platega_secret)
+    ):
+        raise HTTPException(status_code=403, detail="Bad credentials")
+
+    body = await request.json()
+    transaction_id = body.get("id")
+    status = body.get("status")
+    if not transaction_id:
+        return {"ok": True}
+
+    pending = await db.get_pending_payment(transaction_id)
+    if not pending:
+        return {"ok": True}
+
+    if status == platega.STATUS_CONFIRMED:
+        updated = await db.set_pending_status(transaction_id, platega.STATUS_CONFIRMED)
+        if updated:
+            plan_id = pending["plan_id"]
+            expires_at = await billing.fulfill_payment(pending["telegram_id"], plan_id)
+            if expires_at:
+                await billing.notify_payment_success(pending["telegram_id"], plan_id, expires_at)
+    elif status == platega.STATUS_CANCELED:
+        await db.set_pending_status(transaction_id, platega.STATUS_CANCELED)
+    return {"ok": True}
 
 
 @app.get("/api/qr")
