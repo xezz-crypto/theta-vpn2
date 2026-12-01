@@ -49,6 +49,11 @@ async def profile(request: Request):
     }
 
 
+@app.get("/api/health")
+async def health():
+    return {"status": "ok"}
+
+
 @app.get("/api/qr")
 async def qr(request: Request, data: str):
     validate_init_data(request.headers.get("X-Init-Data", ""))

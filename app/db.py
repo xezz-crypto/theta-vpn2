@@ -1,7 +1,14 @@
+import os
 import aiosqlite
 from datetime import datetime, timedelta, timezone
 
 from app.config import config
+
+
+def _ensure_dir() -> None:
+    parent = os.path.dirname(config.db_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -45,6 +52,7 @@ def parse(value: str) -> datetime:
 
 
 async def init_db() -> None:
+    _ensure_dir()
     async with aiosqlite.connect(config.db_path) as db:
         await db.executescript(SCHEMA)
         await db.commit()

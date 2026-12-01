@@ -66,7 +66,9 @@ function render(d) {
       <div class="row"><span>Действует до</span><span>${esc(d.expires_at)} UTC</span></div>
       <div class="conf" id="conf">${esc(d.config)}</div>
     </div>
-    <button onclick="copy()">📋 Скопировать конфиг</button>
+    <button onclick="connect('happ')">⚡ Подключить в Happ</button>
+    <button onclick="connect('incy')">🔷 Подключить в INCY</button>
+    <button class="ghost" onclick="copy()">📋 Скопировать конфиг</button>
     <button class="ghost" onclick="showQr()">🔳 Показать QR-код</button>
     <img id="qr" alt="QR">`;
   window._conf = d.config;
@@ -77,6 +79,20 @@ async function copy() {
   catch { const t = document.getElementById('conf'); const r = document.createRange(); r.selectNodeContents(t); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); getSelection().removeAllRanges(); }
   tg.HapticFeedback.notificationOccurred('success');
   tg.showAlert('Конфиг скопирован ✅');
+}
+
+function b64(s) {
+  return btoa(unescape(encodeURIComponent(s)));
+}
+
+function connect(app) {
+  const c = window._conf;
+  const url = app === 'happ'
+    ? 'happ://add/' + b64(c)
+    : 'incy://add/' + c;
+  const a = document.createElement('a');
+  a.href = url;
+  a.click();
 }
 
 function showQr() {

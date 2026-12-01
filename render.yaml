@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: theta-vpn
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: sh -c "python bot.py & uvicorn app.webapp.main:app --host 0.0.0.0 --port $PORT"
+    healthCheckPath: /api/health
+    disk:
+      name: theta-data
+      mountPath: /srv/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12"
+      - key: DB_PATH
+        value: /srv/data/theta.db
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: WEBAPP_URL
+        sync: false
+      - key: WEBAPP_SECRET
+        sync: false
+      - key: VPN_PROVIDER
+        sync: false
+      - key: MANUAL_CONFIG_URL
+        sync: false
+      - key: MARZBAN_URL
+        sync: false
+      - key: MARZBAN_USERNAME
+        sync: false
+      - key: MARZBAN_PASSWORD
+        sync: false
+      - key: OUTLINE_API_URL
+        sync: false

@@ -1,12 +1,13 @@
 # ⚡ Theta VPN
 
-Готовый каркас VPN-бота для Telegram: оплата Telegram Stars, мини-апп с QR-кодом и конфигом, подключение к Marzban / Outline / любому ручному конфигу.
+Готовый каркас VPN-бота для Telegram: оплата Telegram Stars, мини-апп с QR-кодом и конфигом, подключение к Marzban / Outline / любому ручному конфигу, коннект в один тап через **Happ** и **INCY**.
 
 ## Структура
 
 ```
 theta-vpn/
 ├── bot.py                 # точка входа бота (long polling)
+├── render.yaml            # blueprint для деплоя на Render
 ├── app/
 │   ├── config.py          # все настройки через переменные окружения
 │   ├── db.py              # SQLite: пользователи, подписки, платежи
@@ -18,7 +19,7 @@ theta-vpn/
 │   │   ├── outline.py     # Outline server API
 │   │   └── manual.py      # один общий конфиг (для теста)
 │   └── webapp/            # мини-апп (FastAPI + Telegram WebApp)
-│       ├── main.py        # /api/profile (валидация initData), /api/qr
+│       ├── main.py        # /api/profile (валидация initData), /api/qr, /api/health
 │       └── static/index.html
 ├── requirements.txt
 ├── Dockerfile
@@ -57,7 +58,46 @@ cloudflared tunnel --url http://localhost:8080   # быстрый вариант
 
 5. В BotFather: `/setmenubutton` → выбери бота → URL мини-аппа.
 
-Продакшен — `docker compose up -d --build` (две службы: `bot` и `webapp`).
+## Вариант А: деплой на Render (без своего сервера)
+
+1. Запушь репозиторий на GitHub.
+2. На [render.com](https://dashboard.render.com) → **New → Blueprint** → выбери репозиторий.
+   Render подхватит `render.yaml` и создаст один сервис, где работают сразу и бот, и мини-апп.
+3. При создании заполни переменные: `BOT_TOKEN`, `ADMIN_IDS`, `VPN_PROVIDER` (+ параметры провайдера),
+   `WEBAPP_SECRET` (= токен бота). `WEBAPP_URL` пока оставь пустым.
+4. После первого деплоя скопируй URL сервиса вида `https://theta-vpn-xxxx.onrender.com`,
+   вставь его в `WEBAPP_URL` (Environment) — сервис перезапустится сам.
+5. В BotFather: `/setmenubutton` → URL = тот же `https://theta-vpn-xxxx.onrender.com`.
+
+Нюансы:
+
+- Диск и постоянное хранилище есть только на платном плане (Starter). На free-плане база SQLite
+  будет очищаться при каждом деплое — для теста норм, для продакшена возьми Starter или VPS.
+- Render засыпает бесплатный сервис при простое — бот перестаёт отвечать. Ещё аргумент за Starter.
+
+Продакшен на своём VPS — `docker compose up -d --build` (две службы: `bot` и `webapp`).
+
+## Подключение клиентов: Happ и INCY
+
+В мини-аппе после оплаты появляются кнопки — клиент настраивается в одно нажатие:
+
+- **Happ** → deep link `happ://add/<base64 конфига>`;
+- **INCY** → deep link `incy://add/<конфиг>` (по [документации INCY](https://docs.incy.cc/deep-links/)
+  принимает и ссылку подписки, и `vless://`-конфиг).
+
+Это работает и с обычным `vless://`-конфигом, и с подпиской (subscription URL). С Marzban
+лучше использовать именно подписку (`subscription_url`) — она сама обновляет серверы у клиента:
+в `app/vpn/marzban.py` бот уже сохраняет её как конфиг, ничего дополнительно делать не нужно.
+
+INCY также поддерживает обфусцированные ссылки `incy://crypt1/...` (чтобы URL подписки не
+палялся в пересылках) — при желании генерируй их через npm-пакет `@incy/link-encoder` на бэкенде.
+
+Добавить другой клиент (v2rayNG, Streisand, V2Box…) — одна строка в `connect()`
+в `app/webapp/static/index.html`:
+
+```js
+// v2rayNG: 'v2rayng://install-sub?url=' + encodeURIComponent(c)
+```
 
 ## Подключение реального VPN
 
@@ -91,7 +131,7 @@ OUTLINE_API_URL=https://.../access-keys/<secret>
 PLANS={"1m":{"title":"1 месяц","days":30,"stars":150},"3m":{"title":"3 месяца","days":90,"stars":350}}
 ```
 
-Продление: если подписка активна, новая оплата добавляет дни к текущей дате окончания. Всё платежи логируются в таблицу `payments`, админам приходит уведомление.
+Продление: если подписка активна, новая оплата добавляет дни к текущей дате окончания. Все платежи логируются в таблицу `payments`, админам приходит уведомление.
 
 Хочешь принимать карты/крипту — добавь YooKassa или CryptoBot по аналогии с `handlers/payments.py` (тот же флоу: инвойс → подтверждение → `activate_subscription`).
 
@@ -99,7 +139,8 @@ PLANS={"1m":{"title":"1 месяц","days":30,"stars":150},"3m":{"title":"3 ме
 
 - `/api/profile` — статус подписки и конфиг (валидация `initData` по HMAC, см. `app/webapp/main.py`).
 - `/api/qr` — QR-код конфига для импорта в клиент одним сканированием.
-- UI: `app/webapp/static/index.html` — тёмная тема, кнопка «Скопировать конфиг», haptic feedback.
+- `/api/health` — health-check (используется Render).
+- UI: `app/webapp/static/index.html` — тёмная тема, кнопки Happ/INCY, «Скопировать конфиг», haptic feedback.
 
 ## Что докрутить самому (подключишь по мере надобности)
 

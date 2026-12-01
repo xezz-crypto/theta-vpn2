@@ -80,6 +80,8 @@ async def subscription_text(telegram_id: int) -> str:
         "✅ <b>Подписка активна</b>\n\n"
         f"Тариф: <b>{sub['plan_id']}</b>\n"
         f"Действует до: <b>{sub['expires_at']} UTC</b>\n\n"
+        "Подключение: открой мини-апп и нажми «Подключить в Happ» или «INCY» —\n"
+        "клиент настроится автоматически.\n\n"
         f"🔗 Конфиг:\n<code>{sub['config']}</code>"
     )
 

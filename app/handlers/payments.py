@@ -73,7 +73,8 @@ async def on_successful_payment(message: Message, bot: Bot) -> None:
         "✅ Оплата прошла!\n\n"
         f"Тариф: <b>{plan['title']}</b>\n"
         f"Действует до: <b>{expires_at}</b>\n\n"
-        "Забирайте конфиг в мини-аппе или командой /mysub."
+        "Открой мини-апп и нажми «⚡ Подключить в Happ» — клиент "
+        "настроится сам (или «INCY», если пользуешься им)."
     )
     for admin_id in config.admin_ids:
         try:
