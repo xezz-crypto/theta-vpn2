@@ -68,6 +68,31 @@ async def free_servers():
     return {"servers": config.free_servers}
 
 
+@app.get("/connect")
+async def connect_page(url: str = ""):
+    if not url.startswith(("happ://", "incy://", "vless://", "hiddify://", "streisand://")):
+        raise HTTPException(status_code=400, detail="Unsupported scheme")
+    safe_url = json.dumps(url)
+    html = (
+        "<!doctype html><html><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<title>Theta VPN</title></head>"
+        "<body style='background:#0e1116;color:#e8ebf2;font-family:sans-serif;display:flex;"
+        "align-items:center;justify-content:center;height:100vh;text-align:center;padding:20px'>"
+        "<div><p style='font-size:18px'>\u041e\u0442\u043a\u0440\u044b\u0432\u0430\u044e \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435…</p>"
+        "<p id='err' style='display:none;color:#8b94a7;font-size:14px'>"
+        "\u0415\u0441\u043b\u0438 \u043d\u0438\u0447\u0435\u0433\u043e \u043d\u0435 \u043f\u0440\u043e\u0438\u0437\u043e\u0448\u043b\u043e \u2014 "
+        "\u0443\u0441\u0442\u0430\u043d\u043e\u0432\u0438 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 (Happ / INCY) "
+        "\u0438 \u043d\u0430\u0436\u043c\u0438 \u043a\u043d\u043e\u043f\u043a\u0443 \u0435\u0449\u0451 \u0440\u0430\u0437.</p></div>"
+        "<script>"
+        f"var u = {safe_url};"
+        "window.location.href = u;"
+        "setTimeout(function(){document.getElementById('err').style.display='block';}, 2500);"
+        "</script></body></html>"
+    )
+    return Response(content=html, media_type="text/html")
+
+
 @app.post("/api/platega/webhook")
 async def platega_webhook(request: Request):
     if not config.platega_enabled:

@@ -21,7 +21,7 @@
   .conf { word-break:break-all; font-size:12px; color:var(--dim); margin-top:10px; max-height:60px; overflow:auto; }
   button { width:100%; padding:14px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:15px; font-weight:600; margin-top:10px; cursor:pointer; }
   .ghost { background:var(--card); border:1px solid var(--line); color:var(--text); }
-  #qr { display:none; width:200px; margin:12px auto 0; border-radius:12px; }
+  #qr, .qrimg { display:none; width:200px; margin:12px auto 0; border-radius:12px; }
   .buy { text-align:center; color:var(--dim); }
 </style>
 </head>
@@ -86,14 +86,24 @@ function b64(s) {
   return btoa(unescape(encodeURIComponent(s)));
 }
 
+function toAppLink(app, c) {
+  if (app === 'happ') {
+    if (c.startsWith('http://') || c.startsWith('https://')) return 'happ://add/' + c;
+    return 'happ://add/' + b64(c);
+  }
+  if (app === 'incy') return 'incy://add/' + c;
+  if (app === 'hiddify') return 'hiddify://import/' + c;
+  return c;
+}
+
+function openExternal(deeplink) {
+  const install = window.location.origin + '/connect?url=' + encodeURIComponent(deeplink);
+  if (tg.openLink) { tg.openLink(install); }
+  else { window.open(install, '_blank'); }
+}
+
 function connect(app) {
-  const c = window._conf;
-  const url = app === 'happ'
-    ? 'happ://add/' + b64(c)
-    : 'incy://add/' + c;
-  const a = document.createElement('a');
-  a.href = url;
-  a.click();
+  openExternal(toAppLink(app, window._conf));
 }
 
 function showQr() {
@@ -121,6 +131,9 @@ async function loadFree() {
         <b style="font-size:14px">${esc(s.title || 'Server')}</b>
         <button style="margin-top:8px" onclick="freeConnect(${i},'happ')">⚡ Подключить в Happ</button>
         <button class="ghost" style="margin-top:8px" onclick="freeConnect(${i},'incy')">🔑 Подключить в INCY</button>
+        <button class="ghost" style="margin-top:8px" onclick="freeCopy(${i})">📋 Скопировать ссылку</button>
+        <button class="ghost" style="margin-top:8px" onclick="freeQr(${i})">🔳 QR-код</button>
+        <img class="qrimg" id="freeqr${i}" alt="QR">
       </div>`;
     });
     el.innerHTML = html;
@@ -128,16 +141,29 @@ async function loadFree() {
   } catch {}
 }
 
+async function freeCopy(i) {
+  const s = window._free[i];
+  if (!s) return;
+  try { await navigator.clipboard.writeText(s.config); tg.showAlert('Ссылка скопирована ✅ \u2014 вставь её в приложение'); }
+  catch { tg.showAlert('Не удалось скопировать, попробуй QR-код'); }
+}
+
+function freeQr(i) {
+  const s = window._free[i];
+  if (!s) return;
+  const img = document.getElementById('freeqr' + i);
+  if (!img) return;
+  const show = img.style.display !== 'block';
+  img.style.display = show ? 'block' : 'none';
+  if (show && !img.src) {
+    img.src = '/api/qr?data=' + encodeURIComponent(s.config) + '&init=' + encodeURIComponent(tg.initData);
+  }
+}
+
 function freeConnect(i, app) {
   const s = window._free[i];
   if (!s) return;
-  const c = s.config;
-  const url = app === 'happ'
-    ? 'happ://add/' + b64(c)
-    : 'incy://add/' + c;
-  const a = document.createElement('a');
-  a.href = url;
-  a.click();
+  openExternal(toAppLink(app, s.config));
 }
 
 load();
