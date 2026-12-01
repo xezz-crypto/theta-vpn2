@@ -8,6 +8,14 @@ def _admins() -> list[int]:
     return [int(x) for x in raw.replace(" ", "").split(",") if x]
 
 
+def _free_servers() -> list:
+    raw = os.getenv("FREE_SERVERS", "")
+    if not raw:
+        return []
+    data = json.loads(raw)
+    return data if isinstance(data, list) else []
+
+
 def _plans() -> dict:
     default = {
         "1m": {"title": "1 месяц", "days": 30, "stars": 150, "price_rub": 199},
@@ -40,7 +48,11 @@ class Config:
 
     outline_api_url: str = os.getenv("OUTLINE_API_URL", "")
 
-    trial_days: int = int(os.getenv("TRIAL_DAYS", "3"))
+    trial_days: int = int(os.getenv("TRIAL_DAYS", "7"))
+
+    ref_days: int = int(os.getenv("REF_DAYS", "7"))
+    ref_bonus_percent: int = int(os.getenv("REF_BONUS_PERCENT", "40"))
+    free_servers: list = field(default_factory=_free_servers)
 
     platega_merchant_id: str = os.getenv("PLATEGA_MERCHANT_ID", "")
     platega_secret: str = os.getenv("PLATEGA_SECRET", "")

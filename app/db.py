@@ -65,10 +65,15 @@ async def init_db() -> None:
     _ensure_dir()
     async with aiosqlite.connect(config.db_path) as db:
         await db.executescript(SCHEMA)
-        try:
-            await db.execute("ALTER TABLE users ADD COLUMN trial_used INTEGER NOT NULL DEFAULT 0")
-        except aiosqlite.OperationalError:
-            pass
+        for stmt in (
+            "ALTER TABLE users ADD COLUMN trial_used INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE users ADD COLUMN referrer_id INTEGER",
+            "ALTER TABLE users ADD COLUMN bonus_balance REAL NOT NULL DEFAULT 0",
+        ):
+            try:
+                await db.execute(stmt)
+            except aiosqlite.OperationalError:
+                pass
         await db.commit()
 
 
@@ -159,6 +164,45 @@ async def set_pending_status(transaction_id: str, status: str) -> bool:
         )
         await db.commit()
         return cur.rowcount > 0
+
+
+async def set_referrer(telegram_id: int, referrer_id: int) -> bool:
+    async with aiosqlite.connect(config.db_path) as db:
+        cur = await db.execute(
+            "UPDATE users SET referrer_id = ? WHERE telegram_id = ? AND referrer_id IS NULL",
+            (referrer_id, telegram_id),
+        )
+        await db.commit()
+        return cur.rowcount > 0
+
+
+async def add_bonus(telegram_id: int, amount: float) -> float:
+    async with aiosqlite.connect(config.db_path) as db:
+        await db.execute(
+            "UPDATE users SET bonus_balance = bonus_balance + ? WHERE telegram_id = ?",
+            (amount, telegram_id),
+        )
+        await db.commit()
+        cur = await db.execute("SELECT bonus_balance FROM users WHERE telegram_id = ?", (telegram_id,))
+        row = await cur.fetchone()
+        return float(row[0]) if row else 0.0
+
+
+async def list_referrals(telegram_id: int) -> list[dict]:
+    async with aiosqlite.connect(config.db_path) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute(
+            """
+            SELECT u.telegram_id, u.username, u.created_at,
+                   (EXISTS(SELECT 1 FROM payments p WHERE p.telegram_id = u.telegram_id)
+                    OR EXISTS(SELECT 1 FROM pending_payments pp
+                              WHERE pp.telegram_id = u.telegram_id AND pp.status = 'CONFIRMED')) AS paid
+            FROM users u WHERE u.referrer_id = ?
+            ORDER BY u.created_at DESC
+            """,
+            (telegram_id,),
+        )
+        return [dict(r) for r in await cur.fetchall()]
 
 
 async def get_user(telegram_id: int) -> dict | None:
