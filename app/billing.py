@@ -6,19 +6,30 @@ from aiogram.enums import ParseMode
 
 from app import db, vpn
 from app.config import config
+from app.vpn.manual import ManualProvider
 
 logger = logging.getLogger("theta")
 
 
 async def ensure_config(telegram_id: int, username: str | None) -> str | None:
     sub = await db.get_subscription(telegram_id)
-    if sub and sub.get("config"):
-        return sub["config"]
+    current = sub.get("config") if sub else None
+    migrate = (
+        isinstance(vpn.provider, ManualProvider)
+        and bool(config.webapp_url and config.webapp_secret)
+    )
+    if current and not migrate:
+        return current
+    if current and current.startswith(f"{config.webapp_url.rstrip('/')}/api/sub/"):
+        return current
     try:
-        return await vpn.provider.create_user(telegram_id, username)
+        fresh = await vpn.provider.create_user(telegram_id, username)
     except Exception as e:
         logger.error("failed to issue config for %s: %r", telegram_id, e)
-        return None
+        return current
+    if current and fresh != current:
+        await db.update_subscription_config(telegram_id, fresh)
+    return fresh
 
 
 async def fulfill_payment(telegram_id: int, plan_id: str) -> str | None:

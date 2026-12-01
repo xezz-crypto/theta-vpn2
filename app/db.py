@@ -126,6 +126,15 @@ async def activate_subscription(telegram_id: int, plan_id: str, days: int, confi
     return expires_at
 
 
+async def update_subscription_config(telegram_id: int, config_value: str) -> None:
+    async with aiosqlite.connect(config.db_path) as db:
+        await db.execute(
+            "UPDATE subscriptions SET config = ? WHERE telegram_id = ?",
+            (config_value, telegram_id),
+        )
+        await db.commit()
+
+
 async def trial_used(telegram_id: int) -> bool:
     async with aiosqlite.connect(config.db_path) as db:
         cur = await db.execute("SELECT trial_used FROM users WHERE telegram_id = ?", (telegram_id,))

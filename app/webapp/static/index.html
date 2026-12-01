@@ -21,7 +21,7 @@
   .conf { word-break:break-all; font-size:12px; color:var(--dim); margin-top:10px; max-height:60px; overflow:auto; }
   button { width:100%; padding:14px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:15px; font-weight:600; margin-top:10px; cursor:pointer; }
   .ghost { background:var(--card); border:1px solid var(--line); color:var(--text); }
-  #qr, .qrimg { display:none; width:200px; margin:12px auto 0; border-radius:12px; }
+  #qr { display:none; width:200px; margin:12px auto 0; border-radius:12px; }
   .buy { text-align:center; color:var(--dim); }
 </style>
 </head>
@@ -32,7 +32,6 @@
   </div>
 
   <div id="content">Загрузка…</div>
-  <div id="free"></div>
 
 <script>
 const tg = window.Telegram.WebApp;
@@ -114,66 +113,7 @@ function showQr() {
   }
 }
 
-async function loadFree() {
-  try {
-    const r = await fetch('/api/free');
-    const d = await r.json();
-    const servers = d.servers || [];
-    if (!servers.length) return;
-    const el = document.getElementById('free');
-    let html = `<div class="card" style="margin-top:16px">
-      <span class="status ok">Бесплатные сервера</span>
-      <p class="buy" style="margin-top:10px">Публичные сервера без подписки.<br>Нажми — в приложение добавится 5 случайных серверов.</p>
-    </div>`;
-    servers.forEach((s, i) => {
-      html += `
-      <div class="card" style="padding:12px 16px">
-        <b style="font-size:14px">${esc(s.title || 'Server')}</b>
-        <button style="margin-top:8px" onclick="freeConnect(${i},'happ')">⚡ Подключить в Happ</button>
-        <button class="ghost" style="margin-top:8px" onclick="freeConnect(${i},'incy')">🔑 Подключить в INCY</button>
-        <button class="ghost" style="margin-top:8px" onclick="freeCopy(${i})">📋 Скопировать ссылку</button>
-        <button class="ghost" style="margin-top:8px" onclick="freeQr(${i})">🔳 QR-код</button>
-        <img class="qrimg" id="freeqr${i}" alt="QR">
-      </div>`;
-    });
-    el.innerHTML = html;
-    window._free = servers;
-  } catch {}
-}
-
-async function freeCopy(i) {
-  const s = window._free[i];
-  if (!s) return;
-  try { await navigator.clipboard.writeText(s.config); tg.showAlert('Ссылка скопирована ✅ \u2014 вставь её в приложение'); }
-  catch { tg.showAlert('Не удалось скопировать, попробуй QR-код'); }
-}
-
-function freeQr(i) {
-  const s = window._free[i];
-  if (!s) return;
-  const img = document.getElementById('freeqr' + i);
-  if (!img) return;
-  const show = img.style.display !== 'block';
-  img.style.display = show ? 'block' : 'none';
-  if (show && !img.src) {
-    img.src = '/api/qr?data=' + encodeURIComponent(s.config) + '&init=' + encodeURIComponent(tg.initData);
-  }
-}
-
-async function freeConnect(i, app) {
-  try {
-    const r = await fetch('/api/free/random?n=5');
-    const d = await r.json();
-    if (!d.configs || !d.configs.length) { tg.showAlert('Сервера не загрузились, попробуй ещё раз'); return; }
-    const link = app === 'incy'
-      ? 'incy://add/' + d.configs[0]
-      : 'happ://add/' + b64(d.configs.join('\n'));
-    openExternal(link);
-  } catch { tg.showAlert('Ошибка, попробуй ещё раз'); }
-}
-
 load();
-loadFree();
 </script>
 </body>
 </html>

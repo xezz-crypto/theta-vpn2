@@ -1,12 +1,8 @@
 import hmac
 import hashlib
 import json
-import random
-import time
 from contextlib import asynccontextmanager
 from urllib.parse import parse_qsl
-
-import httpx
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
@@ -16,7 +12,7 @@ import qrcode
 from qrcode.constants import ERROR_CORRECT_M
 from io import BytesIO
 
-from app import db, vpn, platega, billing
+from app import db, vpn, platega, billing, subpool
 from app.config import config
 
 
@@ -67,48 +63,29 @@ async def health():
     return {"status": "ok"}
 
 
-@app.get("/api/free")
-async def free_servers():
-    return {"servers": config.free_servers}
-
-
-_free_cache: dict = {"ts": 0.0, "configs": []}
-_CONFIG_PREFIXES = ("vless://", "vmess://", "trojan://", "ss://")
-
-
-async def _fetch_free_configs() -> list:
-    now = time.time()
-    if _free_cache["configs"] and now - _free_cache["ts"] < 600:
-        return _free_cache["configs"]
-    urls = [
-        s.get("config") for s in config.free_servers
-        if isinstance(s, dict) and str(s.get("config", "")).startswith(("http://", "https://"))
-    ]
-    lines: list = []
-    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-        for url in urls:
-            try:
-                resp = await client.get(url)
-                resp.raise_for_status()
-                for line in resp.text.splitlines():
-                    line = line.strip()
-                    if line.startswith(_CONFIG_PREFIXES):
-                        lines.append(line)
-            except Exception:
-                continue
-    if lines:
-        _free_cache["ts"] = now
-        _free_cache["configs"] = lines
-    return lines
-
-
-@app.get("/api/free/random")
-async def free_random(n: int = 5):
-    configs = await _fetch_free_configs()
-    if not configs:
-        raise HTTPException(status_code=502, detail="No free configs available")
-    n = max(1, min(n, 20))
-    return {"configs": random.sample(configs, min(n, len(configs)))}
+@app.get("/api/sub/{token}")
+async def personal_sub(token: str):
+    if not config.webapp_secret:
+        raise HTTPException(status_code=500, detail="WEBAPP_SECRET is not configured")
+    tid_raw, _, sig = token.partition("-")
+    if not tid_raw.isdigit() or not hmac.compare_digest(subpool.sub_token(int(tid_raw)), token):
+        raise HTTPException(status_code=403, detail="Bad token")
+    telegram_id = int(tid_raw)
+    sub = await db.get_subscription(telegram_id)
+    if not sub or sub.get("expired"):
+        raise HTTPException(status_code=403, detail="Subscription inactive")
+    picked = await subpool.pick()
+    if not picked:
+        raise HTTPException(status_code=502, detail="No servers available")
+    body = "\n".join(
+        [
+            "# profile-title: Theta VPN",
+            "# profile-update-interval: 1",
+            f"# Telegram ID: {telegram_id}",
+            *picked,
+        ]
+    )
+    return Response(content=body, media_type="text/plain; charset=utf-8")
 
 
 @app.get("/connect")
